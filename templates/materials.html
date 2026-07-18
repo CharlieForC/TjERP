@@ -1,13 +1,13 @@
-﻿{% extends "base.html" %}
-{% block title %}鐗╂枡绠＄悊{% endblock %}
+{% extends "base.html" %}
+{% block title %}物料管理{% endblock %}
 {% block content %}
 <div class="card">
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <strong>鐗╂枡绠＄悊</strong>
+        <strong>物料管理</strong>
         <div class="d-flex gap-2">
-            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="缂栫爜 / 鍚嶇О / 绫诲瀷" style="width: 220px;">
-            <button class="btn btn-sm btn-outline-primary" id="btnSearch">鎼滅储</button>
-            <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>鏂板鐗╂枡</button>
+            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="编码 / 名称 / 类型" style="width: 220px;">
+            <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
+            <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>新增物料</button>
         </div>
     </div>
     <div class="card-body p-0">
@@ -15,11 +15,11 @@
             <table class="table table-hover table-striped mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th class="sortable" data-sort="material_code">鐗╂枡缂栫爜</th>
-                        <th class="sortable" data-sort="material_name">鍚嶇О</th>
-                        <th>瑙勬牸鍨嬪彿</th>
-                        <th class="sortable" data-sort="material_type">绫诲瀷</th>
-                        <th>鍝佺墝</th><th>瀛樺偍浣嶇疆</th><th>鍗曚綅</th><th>鎿嶄綔</th>
+                        <th class="sortable" data-sort="material_code">物料编码</th>
+                        <th class="sortable" data-sort="material_name">名称</th>
+                        <th>规格型号</th>
+                        <th class="sortable" data-sort="material_type">类型</th>
+                        <th>品牌</th><th>存放位置</th><th>单位</th><th>操作</th>
                     </tr>
                 </thead>
                 <tbody id="tableBody"></tbody>
@@ -32,62 +32,62 @@
     </div>
 </div>
 
-<!-- 鏂板/缂栬緫鐗╂枡 Modal -->
+<!-- 新增/编辑物料 Modal -->
 <div class="modal fade" id="materialModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="materialModalTitle">鏂板鐗╂枡</h5>
+                <h5 class="modal-title" id="materialModalTitle">新增物料</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <form id="materialForm" class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label">鐗╂枡缂栫爜 <span class="text-danger">*</span></label>
+                        <label class="form-label">物料编码 <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" id="fCode" maxlength="50" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">鐗╂枡鍚嶇О <span class="text-danger">*</span></label>
+                        <label class="form-label">物料名称 <span class="text-danger">*</span></label>
                         <input type="text" class="form-control" id="fName" maxlength="100" required>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">瑙勬牸鍨嬪彿</label>
+                        <label class="form-label">规格型号</label>
                         <input type="text" class="form-control" id="fSpec" maxlength="100">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">鐗╂枡绫诲瀷</label>
+                        <label class="form-label">物料类型</label>
                         <input type="text" class="form-control" id="fType" maxlength="50">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">鍝佺墝</label>
+                        <label class="form-label">品牌</label>
                         <input type="text" class="form-control" id="fBrand" maxlength="50">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">瀛樺偍浣嶇疆</label>
+                        <label class="form-label">存放位置</label>
                         <input type="text" class="form-control" id="fLocation" maxlength="100">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">鍗曚綅</label>
-                        <input type="text" class="form-control" id="fUnit" maxlength="20" placeholder="濡傦細涓?浠?绫?>
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">澶囨敞</label>
-                        <textarea class="form-control" id="fRemark" rows="2" maxlength="500"></textarea>
+                        <label class="form-label">单位</label>
+                        <input type="text" class="form-control" id="fUnit" maxlength="20" placeholder="如：个、件、米">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">????</label>
-                        <input type="number" class="form-control" id="fSafetyStock" min="0" step="0.001" placeholder="????????">
+                        <label class="form-label">安全库存</label>
+                        <input type="number" class="form-control" id="fSafetyStock" min="0" step="0.001" placeholder="低于此数量将预警">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">备注</label>
+                        <textarea class="form-control" id="fRemark" rows="2" maxlength="500"></textarea>
                     </div>
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">鍙栨秷</button>
-                <button type="button" class="btn btn-primary" id="btnSaveMaterial">淇濆瓨</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="btnSaveMaterial">保存</button>
             </div>
         </div>
     </div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/materials.js') }}"></script>
+<script src="{{ url_for("static", filename="js/materials.js") }}"></script>
 {% endblock %}
