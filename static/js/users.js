@@ -100,7 +100,9 @@ async function openEditModal(userId) {
     document.getElementById("fUserId").disabled = true;
     document.getElementById("fUserName").value = u.user_name;
     document.getElementById("fRole").value = u.role;
-    document.getElementById("fPassword").value = "";
+
+    document.getElementById("fDepartment").value = u.department || "";
+    document.getElementById("fPosition").value = u.position || "";    document.getElementById("fPassword").value = "";
     document.getElementById("pwdRequired").style.display = "none";
     document.getElementById("pwdHint").style.display = "";
     renderPermTable(u.permissions);
@@ -140,6 +142,9 @@ async function saveUser() {
     const data = {
         user_id: document.getElementById("fUserId").value.trim(),
         user_name: document.getElementById("fUserName").value.trim(),
+
+        department: document.getElementById("fDepartment").value.trim(),
+        position: document.getElementById("fPosition").value.trim(),
         role: document.getElementById("fRole").value,
         permissions: collectPerms(),
     };

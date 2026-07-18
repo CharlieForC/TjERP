@@ -1,4 +1,4 @@
-"""天珑ERP 配置文件。"""
+"""TjERP 配置文件。"""
 import os
 from datetime import timedelta
 

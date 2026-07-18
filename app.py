@@ -1,4 +1,4 @@
-"""天珑ERP 应用主入口。"""
+"""TjERP 应用主入口。"""
 import os
 
 from flask import Flask, redirect, render_template, session, url_for

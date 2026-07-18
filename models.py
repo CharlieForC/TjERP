@@ -1,4 +1,4 @@
-"""天珑ERP 数据库模型定义（SQLAlchemy）。"""
+"""TjERP 数据库模型定义（SQLAlchemy）。"""
 import json
 from datetime import datetime
 
@@ -13,6 +13,8 @@ class User(db.Model):
     __tablename__ = "users"
     user_id = db.Column(db.String(20), primary_key=True)          # 用户编号
     user_name = db.Column(db.String(50), nullable=False)          # 用户姓名
+    department = db.Column(db.String(100))                        # 部门
+    position = db.Column(db.String(100))                          # 岗位
     password_hash = db.Column(db.String(255), nullable=False)     # 密码哈希
     role = db.Column(db.String(20), default="operator")           # admin/manager/operator/viewer
     is_active = db.Column(db.Boolean, default=True)               # 是否启用
@@ -36,6 +38,8 @@ class User(db.Model):
         return {
             "user_id": self.user_id,
             "user_name": self.user_name,
+            "department": self.department or "",
+            "position": self.position or "",
             "role": self.role,
             "is_active": self.is_active,
             "permissions": self.get_permissions(),

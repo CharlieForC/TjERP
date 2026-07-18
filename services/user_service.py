@@ -20,6 +20,8 @@ def create_user(data):
     """创建用户。返回 (user, error)。"""
     user_id = sanitize(data.get("user_id"), 20)
     user_name = sanitize(data.get("user_name"), 50)
+    department = sanitize(data.get("department"), 100)
+    position = sanitize(data.get("position"), 100)
     password = data.get("password") or ""
     role = sanitize(data.get("role"), 20) or "operator"
 
@@ -35,6 +37,8 @@ def create_user(data):
     user = User(
         user_id=user_id,
         user_name=user_name,
+        department=department,
+        position=position,
         password_hash=hash_password(password),
         role=role,
         is_active=True,
@@ -55,6 +59,10 @@ def update_user(user_id, data):
     role = sanitize(data.get("role"), 20)
     if user_name:
         user.user_name = user_name
+    if data.get("department") is not None:
+        user.department = sanitize(data.get("department"), 100)
+    if data.get("position") is not None:
+        user.position = sanitize(data.get("position"), 100)
     if role in ("admin", "manager", "operator", "viewer"):
         user.role = role
     if "permissions" in data:
