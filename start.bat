@@ -1,0 +1,29 @@
+@echo off
+cd /d "%~dp0"
+echo ========================================
+echo   ??ERP
+echo ========================================
+echo.
+echo [1/3] ?? Python ??...
+pip install -r requirements.txt
+if %errorlevel% neq 0 (
+    echo ?????????? Python ? pip ????????
+    pause
+    exit /b 1
+)
+echo.
+echo [2/3] ??????...
+python init_db.py
+if %errorlevel% neq 0 (
+    echo ?????????
+    pause
+    exit /b 1
+)
+echo.
+echo [3/3] ????...
+echo ????: http://localhost:5000
+echo ????: admin / admin123
+echo ? Ctrl+C ????
+echo.
+python app.py
+pause

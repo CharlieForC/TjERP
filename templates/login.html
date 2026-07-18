@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>登录 - ??ERP 轻量库存ERP系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="login-body">
+<div class="login-card card shadow">
+    <div class="card-body p-4">
+        <div class="text-center mb-4">
+            <div class="login-logo">LE</div>
+            <h4 class="mt-2 mb-0">??ERP</h4>
+            <p class="text-muted small">轻量库存ERP系统</p>
+        </div>
+        <div class="alert alert-danger d-none" id="loginError"></div>
+        <form id="loginForm">
+            <div class="mb-3">
+                <label class="form-label">用户编号</label>
+                <input type="text" class="form-control" id="userId" placeholder="请输入用户编号" required autofocus>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">密码</label>
+                <input type="password" class="form-control" id="password" placeholder="请输入密码" required>
+            </div>
+            <div class="mb-3 form-check">
+                <input type="checkbox" class="form-check-input" id="rememberMe">
+                <label class="form-check-label" for="rememberMe">记住用户编号</label>
+            </div>
+            <button type="submit" class="btn btn-primary w-100" id="btnLogin">登 录</button>
+        </form>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script>
+(function () {
+    const savedId = localStorage.getItem("tianji_user_id");
+    if (savedId) {
+        document.getElementById("userId").value = savedId;
+        document.getElementById("rememberMe").checked = true;
+    }
+    document.getElementById("loginForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const btn = document.getElementById("btnLogin");
+        const errBox = document.getElementById("loginError");
+        errBox.classList.add("d-none");
+        btn.disabled = true;
+        btn.textContent = "登录中...";
+        try {
+            const res = await api.post("/api/auth/login", {
+                user_id: document.getElementById("userId").value.trim(),
+                password: document.getElementById("password").value,
+            });
+            if (res.success) {
+                if (document.getElementById("rememberMe").checked) {
+                    localStorage.setItem("tianji_user_id", document.getElementById("userId").value.trim());
+                } else {
+                    localStorage.removeItem("tianji_user_id");
+                }
+                window.location.href = "/dashboard";
+            } else {
+                errBox.textContent = res.message || "登录失败";
+                errBox.classList.remove("d-none");
+            }
+        } catch (err) {
+            errBox.textContent = "网络错误，请稍后重试";
+            errBox.classList.remove("d-none");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "登 录";
+        }
+    });
+})();
+</script>
+</body>
+</html>

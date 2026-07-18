@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}??ERP{% endblock %} - 轻量库存ERP系统</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="/dashboard">
+            <span class="brand-badge">TJ</span> ??ERP
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0" id="navMenu">
+                <li class="nav-item"><a class="nav-link" href="/dashboard" data-page="dashboard">仪表盘</a></li>
+                <li class="nav-item" data-module="materials"><a class="nav-link" href="/materials" data-page="materials">物料管理</a></li>
+                <li class="nav-item" data-module="inbound"><a class="nav-link" href="/inbound" data-page="inbound">入库管理</a></li>
+                <li class="nav-item" data-module="outbound"><a class="nav-link" href="/outbound" data-page="outbound">出库管理</a></li>
+                <li class="nav-item" data-module="inventory"><a class="nav-link" href="/inventory" data-page="inventory">库存查询</a></li>
+                <li class="nav-item" data-module="bom"><a class="nav-link" href="/bom" data-page="bom">BOM管理</a></li>
+                <li class="nav-item" data-module="users"><a class="nav-link" href="/users" data-page="users">用户管理</a></li>
+            </ul>
+            <div class="d-flex align-items-center text-white">
+                <span class="me-3" id="currentUserInfo"></span>
+                <button class="btn btn-outline-light btn-sm me-2" id="btnChangePwd">修改密码</button>
+                <button class="btn btn-outline-light btn-sm" id="btnLogout">退出</button>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<main class="container-fluid py-3 page-container">
+    {% block content %}{% endblock %}
+</main>
+
+<!-- Toast 通知容器 -->
+<div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer"></div>
+
+<!-- 修改密码 Modal -->
+<div class="modal fade" id="changePwdModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">修改密码</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="changePwdForm">
+                    <div class="mb-3">
+                        <label class="form-label">原密码</label>
+                        <input type="password" class="form-control" id="oldPwd" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">新密码（至少6位）</label>
+                        <input type="password" class="form-control" id="newPwd" minlength="6" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">确认新密码</label>
+                        <input type="password" class="form-control" id="confirmPwd" minlength="6" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="btnSubmitPwd">确定</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

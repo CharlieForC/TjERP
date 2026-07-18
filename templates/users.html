@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}用户管理{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong>用户管理</strong>
+        <div class="d-flex gap-2">
+            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="编号 / 姓名" style="width: 200px;">
+            <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
+            <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>新增用户</button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>用户编号</th><th>姓名</th><th>角色</th><th>权限概要</th><th>状态</th><th>创建时间</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <span class="text-muted small" id="totalInfo"></span>
+        <nav><ul class="pagination pagination-sm mb-0" id="pagination"></ul></nav>
+    </div>
+</div>
+
+<!-- 新增/编辑用户 Modal -->
+<div class="modal fade" id="userModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="userModalTitle">新增用户</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="userForm" class="row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label">用户编号 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="fUserId" maxlength="20" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">用户姓名 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="fUserName" maxlength="50" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">角色</label>
+                        <select class="form-select" id="fRole">
+                            <option value="admin">admin 系统管理员</option>
+                            <option value="manager">manager 经理</option>
+                            <option value="operator" selected>operator 操作员</option>
+                            <option value="viewer">viewer 查看员</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">密码 <span class="text-danger" id="pwdRequired">*</span></label>
+                        <input type="password" class="form-control" id="fPassword" minlength="6" placeholder="至少6位">
+                        <div class="form-text" id="pwdHint" style="display:none">留空则不修改密码</div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label d-block">模块权限</label>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-sm align-middle mb-0 perm-table">
+                                <thead class="table-light">
+                                    <tr><th>模块</th><th>可读写 write</th><th>只读 read</th><th>不可见 hidden</th></tr>
+                                </thead>
+                                <tbody id="permTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="btnSaveUser">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 重置密码 Modal -->
+<div class="modal fade" id="resetPwdModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">重置密码</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>为用户 <strong id="resetUserId"></strong> 设置新密码：</p>
+                <input type="password" class="form-control" id="resetNewPwd" minlength="6" placeholder="新密码（至少6位）">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmReset">重置</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/users.js') }}"></script>
+{% endblock %}

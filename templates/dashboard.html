@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}仪表盘{% endblock %}
+{% block content %}
+<div class="row g-3 mb-3">
+    <div class="col-md-3">
+        <div class="card stat-card border-primary">
+            <div class="card-body">
+                <div class="stat-label text-primary">物料总数</div>
+                <div class="stat-value" id="statMaterials">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card border-success">
+            <div class="card-body">
+                <div class="stat-label text-success">库存总量</div>
+                <div class="stat-value" id="statStock">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card border-info">
+            <div class="card-body">
+                <div class="stat-label text-info">今日入库笔数</div>
+                <div class="stat-value" id="statInbound">-</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card border-warning">
+            <div class="card-body">
+                <div class="stat-label text-warning">今日出库笔数</div>
+                <div class="stat-value" id="statOutbound">-</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <strong>库存预警 TOP 10</strong>
+                <a href="/inventory?status=warning" class="btn btn-sm btn-outline-primary">查看全部</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>物料编码</th><th>名称</th><th>库存</th><th>安全库存</th><th>状态</th>
+                            </tr>
+                        </thead>
+                        <tbody id="warningTableBody">
+                            <tr><td colspan="5" class="text-center text-muted py-3">加载中...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-header bg-white"><strong>今日动态</strong></div>
+            <div class="card-body p-0">
+                <ul class="list-group list-group-flush" id="recentList">
+                    <li class="list-group-item text-muted">加载中...</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+    // 统计卡片
+    const statsRes = await api.get("/api/inventory/dashboard-stats");
+    if (statsRes.success) {
+        const d = statsRes.data;
+        document.getElementById("statMaterials").textContent = d.total_materials;
+        document.getElementById("statStock").textContent = fmtNum(d.total_stock);
+        document.getElementById("statInbound").textContent = d.today_inbound;
+        document.getElementById("statOutbound").textContent = d.today_outbound;
+    }
+
+    // 库存预警
+    const warnRes = await api.get("/api/inventory/warning?limit=10");
+    const tbody = document.getElementById("warningTableBody");
+    if (warnRes.success && warnRes.data.length) {
+        tbody.innerHTML = warnRes.data.map(w => `
+            <tr class="${w.status === 'out' ? 'table-danger' : 'table-warning'}">
+                <td>${esc(w.material_code)}</td>
+                <td>${esc(w.material_name)}</td>
+                <td>${fmtNum(w.quantity)}</td>
+                <td>${fmtNum(w.safety_stock)}</td>
+                <td>${statusBadge(w.status)}</td>
+            </tr>`).join("");
+    } else {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">暂无预警物料</td></tr>';
+    }
+
+    // 今日动态：合并今日入出库记录
+    const [inRes, outRes] = await Promise.all([
+        api.get("/api/inbound?per_page=10"),
+        api.get("/api/outbound?per_page=10"),
+    ]);
+    const events = [];
+    const today = new Date().toISOString().slice(0, 10);
+    if (inRes.success) inRes.data.items.forEach(r => {
+        if (r.inbound_time.startsWith(today)) events.push({ time: r.inbound_time, text: `入库 ${r.material_code} ${esc(r.material_name)} +${r.quantity}（${esc(r.operator_name)}）`, cls: "text-success" });
+    });
+    if (outRes.success) outRes.data.items.forEach(r => {
+        if (r.outbound_time.startsWith(today)) events.push({ time: r.outbound_time, text: `出库 ${r.material_code} ${esc(r.material_name)} -${r.quantity}（${esc(r.operator_name)}）`, cls: "text-danger" });
+    });
+    events.sort((a, b) => b.time.localeCompare(a.time));
+    const list = document.getElementById("recentList");
+    if (events.length) {
+        list.innerHTML = events.slice(0, 10).map(e =>
+            `<li class="list-group-item small"><span class="${e.cls}">${e.text}</span><br><span class="text-muted">${e.time}</span></li>`
+        ).join("");
+    } else {
+        list.innerHTML = '<li class="list-group-item text-muted">今日暂无出入库动态</li>';
+    }
+});
+</script>
+{% endblock %}

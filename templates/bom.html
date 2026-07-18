@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+{% block title %}BOM管理{% endblock %}
+{% block content %}
+<!-- 物料反查区域 -->
+<div class="card mb-3">
+    <div class="card-body py-2 d-flex align-items-center gap-2 flex-wrap">
+        <strong class="me-2">物料反查</strong>
+        <input type="text" class="form-control form-control-sm" id="reverseSearchInput"
+               placeholder="输入物料编码，查询包含该物料的所有BOM" style="width: 320px;">
+        <button class="btn btn-sm btn-outline-primary" id="btnReverseSearch">查询</button>
+    </div>
+    <div class="card-body p-0 d-none" id="reverseResultWrap">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr><th>BOM编号</th><th>名称</th><th>版本</th><th>位置号</th><th>数量</th><th>引用路径</th></tr>
+                </thead>
+                <tbody id="reverseResultBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong>BOM 管理</strong>
+        <div class="d-flex gap-2">
+            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="编号 / 名称" style="width: 200px;">
+            <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
+            <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>新增BOM</button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>BOM编号</th><th>名称</th><th>版本</th><th>状态</th><th>创建人</th><th>创建时间</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <span class="text-muted small" id="totalInfo"></span>
+        <nav><ul class="pagination pagination-sm mb-0" id="pagination"></ul></nav>
+    </div>
+</div>
+
+<!-- 新增/编辑 BOM Modal -->
+<div class="modal fade" id="bomModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="bomModalTitle">新增BOM</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="bomForm" class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">BOM编号 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="fBomNo" maxlength="50" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">BOM名称 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="fBomName" maxlength="100" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">版本</label>
+                        <input type="text" class="form-control" id="fVersion" maxlength="10" value="V1.0">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">状态</label>
+                        <select class="form-select" id="fStatus">
+                            <option value="draft">草稿 draft</option>
+                            <option value="approved">已批准 approved</option>
+                            <option value="obsolete">已废弃 obsolete</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">备注</label>
+                        <input type="text" class="form-control" id="fRemark" maxlength="500">
+                    </div>
+                </form>
+
+                <hr>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <strong>BOM 明细</strong>
+                    <button type="button" class="btn btn-sm btn-outline-success" id="btnAddRow">手动添加行</button>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-muted">从 Excel 复制以下列粘贴：物料编码 | 位置号 | 数量 | 安装方式 | 备注</label>
+                    <textarea class="form-control font-monospace" id="pasteArea" rows="4"
+                        placeholder="M-1001&#9;A1&#9;2&#9;焊接&#9;主控板"></textarea>
+                    <div class="mt-1">
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnParsePaste">解析粘贴内容</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" id="btnClearRows">清空明细</button>
+                    </div>
+                </div>
+
+                <div class="table-responsive detail-table-wrap">
+                    <table class="table table-bordered table-sm align-middle mb-0" id="detailTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 22%">物料编码 / 子BOM编号</th>
+                                <th style="width: 12%">位置号</th>
+                                <th style="width: 12%">数量</th>
+                                <th style="width: 18%">安装方式</th>
+                                <th>备注</th>
+                                <th style="width: 90px">类型</th>
+                                <th style="width: 60px">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="alert alert-danger mt-2 d-none small" id="detailErrors"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="btnSaveBom">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- BOM 详情 Modal -->
+<div class="modal fade" id="bomDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">BOM 详情 - <span id="detailBomNo"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <ul class="nav nav-tabs" role="tablist">
+                    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabDetail" type="button">明细结构</button></li>
+                    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLogs" type="button">变更记录</button></li>
+                </ul>
+                <div class="tab-content pt-3">
+                    <div class="tab-pane fade show active" id="tabDetail">
+                        <div class="row g-2 mb-3 small" id="detailInfo"></div>
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-sm mb-0" id="bomTreeTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>编码</th><th>名称</th><th>位置号</th><th>数量</th><th>单位</th><th>安装方式</th><th>备注</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="bomTreeBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="tab-pane fade" id="tabLogs">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-striped mb-0">
+                                <thead class="table-light">
+                                    <tr><th>时间</th><th>操作类型</th><th>操作人</th><th>详情</th></tr>
+                                </thead>
+                                <tbody id="logTableBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/bom.js') }}"></script>
+{% endblock %}

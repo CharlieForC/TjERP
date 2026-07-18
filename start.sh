@@ -1,0 +1,26 @@
+#!/bin/bash
+cd "$(dirname "$0")"
+echo "========================================"
+echo "  ??ERP"
+echo "========================================"
+echo ""
+echo "[1/3] ?? Python ??..."
+python3 -m pip install -r requirements.txt
+if [ $? -ne 0 ]; then
+    echo "?????????? Python3 ? pip ????????"
+    exit 1
+fi
+echo ""
+echo "[2/3] ??????..."
+python3 init_db.py
+if [ $? -ne 0 ]; then
+    echo "?????????"
+    exit 1
+fi
+echo ""
+echo "[3/3] ????..."
+echo "????: http://localhost:5000"
+echo "????: admin / admin123"
+echo "? Ctrl+C ????"
+echo ""
+python3 app.py

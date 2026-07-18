@@ -1,0 +1,228 @@
+/* ??ERP 自定义样式 */
+:root {
+    --erp-primary: #0d6efd;
+    --erp-success: #198754;
+    --erp-danger: #dc3545;
+    --erp-warning: #ffc107;
+}
+
+body {
+    background-color: #f5f6fa;
+    min-width: 1200px;
+}
+
+.page-container {
+    max-width: 1600px;
+}
+
+/* 顶部导航 */
+.brand-badge {
+    display: inline-block;
+    background: #fff;
+    color: var(--erp-primary);
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 0 6px;
+    margin-right: 2px;
+}
+
+.navbar .nav-link.active {
+    font-weight: 600;
+    border-bottom: 2px solid #fff;
+}
+
+/* 登录页 */
+.login-body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0d6efd 0%, #3a7bd5 50%, #00d2ff 100%);
+}
+
+.login-card {
+    width: 400px;
+    border: none;
+    border-radius: 12px;
+}
+
+.login-logo {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto;
+    background: var(--erp-primary);
+    color: #fff;
+    font-size: 26px;
+    font-weight: 700;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* 仪表盘统计卡片 */
+.stat-card {
+    border-left-width: 4px;
+    transition: transform .15s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+}
+
+.stat-label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.stat-value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #212529;
+}
+
+/* 表格 */
+.table th {
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.table td {
+    font-size: 13px;
+    vertical-align: middle;
+}
+
+.sortable {
+    cursor: pointer;
+    user-select: none;
+}
+
+.sortable:hover {
+    color: var(--erp-primary);
+}
+
+/* 物料下拉搜索 */
+.material-dropdown {
+    z-index: 1060;
+    max-height: 260px;
+    overflow-y: auto;
+    display: none;
+}
+
+.material-dropdown.show {
+    display: block;
+}
+
+.material-dropdown .list-group-item {
+    cursor: pointer;
+    font-size: 13px;
+    padding: 6px 12px;
+}
+
+.material-dropdown .list-group-item:hover,
+.material-dropdown .list-group-item.active {
+    background: #e7f1ff;
+}
+
+/* 库存状态标签 */
+.status-badge {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-weight: 600;
+}
+
+.status-normal { background: #d1e7dd; color: #0f5132; }
+.status-warning { background: #fff3cd; color: #997404; }
+.status-out { background: #f8d7da; color: #842029; }
+
+/* 流水时间线 */
+.flow-timeline {
+    position: relative;
+    padding-left: 24px;
+    max-height: 480px;
+    overflow-y: auto;
+}
+
+.flow-timeline::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    background: #dee2e6;
+}
+
+.flow-item {
+    position: relative;
+    padding: 6px 0 14px 12px;
+}
+
+.flow-item::before {
+    content: "";
+    position: absolute;
+    left: -22px;
+    top: 12px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #adb5bd;
+    border: 2px solid #fff;
+}
+
+.flow-item.flow-inbound::before { background: var(--erp-success); }
+.flow-item.flow-outbound::before { background: var(--erp-danger); }
+
+/* BOM 树形表 */
+.bom-tree-row.sub-bom-row {
+    background: #f0f7ff;
+    cursor: pointer;
+}
+
+.bom-tree-row.child-row td:first-child {
+    padding-left: 28px;
+}
+
+.bom-expand-icon {
+    display: inline-block;
+    width: 16px;
+    transition: transform .15s ease;
+}
+
+.bom-expand-icon.expanded {
+    transform: rotate(90deg);
+}
+
+.detail-table-wrap {
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+#detailTable input, #detailTable textarea {
+    font-size: 13px;
+}
+
+.detail-error-row {
+    background: #f8d7da !important;
+}
+
+/* Toast 动画 */
+.toast {
+    min-width: 260px;
+}
+
+/* 权限表格 */
+.perm-table td {
+    text-align: center;
+}
+
+.perm-table td:first-child {
+    text-align: left;
+    font-weight: 600;
+}
+
+/* 分页 */
+.pagination .page-link {
+    font-size: 13px;
+}

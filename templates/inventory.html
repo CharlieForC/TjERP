@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}库存查询{% endblock %}
+{% block content %}
+<div class="card">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong>库存查询</strong>
+        <div class="d-flex gap-2 flex-wrap">
+            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="物料编码 / 名称" style="width: 200px;">
+            <select class="form-select form-select-sm" id="statusFilter" style="width: 130px;">
+                <option value="">全部状态</option>
+                <option value="normal">正常</option>
+                <option value="warning">预警</option>
+                <option value="out">缺货</option>
+            </select>
+            <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
+            <button class="btn btn-sm btn-success" id="btnExport">导出CSV</button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover table-striped mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>物料编码</th><th>名称</th><th>规格型号</th><th>库存数量</th>
+                        <th>存放位置</th><th>安全库存</th><th>库存状态</th><th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+        <span class="text-muted small" id="totalInfo"></span>
+        <nav><ul class="pagination pagination-sm mb-0" id="pagination"></ul></nav>
+    </div>
+</div>
+
+<!-- 库存流水 Modal -->
+<div class="modal fade" id="flowModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">库存流水 - <span id="flowMaterialCode"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="flow-timeline" id="flowTimeline"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 安全库存设置 Modal -->
+<div class="modal fade" id="safetyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">设置安全库存 - <span id="safetyMaterialCode"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">安全库存</label>
+                    <input type="number" class="form-control" id="fSafetyStock" min="0" step="0.001">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">存放位置</label>
+                    <input type="text" class="form-control" id="fLocation" maxlength="100">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="btnSaveSafety">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/inventory.js') }}"></script>
+{% endblock %}
