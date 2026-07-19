@@ -1,4 +1,4 @@
-﻿"""数据库初始化脚本：建表并写入默认管理员账号。"""
+"""数据库初始化脚本：建表并写入/更新默认管理员账号。"""
 import json
 import os
 import secrets
@@ -22,7 +22,7 @@ BUILTIN_ADMIN_ID = "admin"
 
 
 def init_db():
-    """创建所有表，并插入默认管理员账号。"""
+    """创建所有表，并初始化/更新管理员账号密码。"""
     admin_password = os.environ.get("TIANJI_ADMIN_PASSWORD")
     if not admin_password:
         admin_password = secrets.token_urlsafe(12)
@@ -33,20 +33,23 @@ def init_db():
 
     with app.app_context():
         db.create_all()
-        if not User.query.get(BUILTIN_ADMIN_ID):
+        admin = User.query.get(BUILTIN_ADMIN_ID)
+        if not admin:
             admin = User(
                 user_id=BUILTIN_ADMIN_ID,
                 user_name="系统管理员",
-                password_hash=generate_password_hash(admin_password),
                 role="admin",
                 is_active=True,
                 permissions=json.dumps(ROLE_PERMISSIONS["admin"], ensure_ascii=False),
             )
             db.session.add(admin)
-            db.session.commit()
-            print(f"[init_db] 默认管理员已创建（密码: {admin_password}）")
+            print("[init_db] 默认管理员已创建")
         else:
-            print("[init_db] 管理员账号已存在，跳过创建")
+            print("[init_db] 管理员账号已存在，重置密码")
+        # 每次运行都同步密码为当前 TIANJI_ADMIN_PASSWORD
+        admin.password_hash = generate_password_hash(admin_password)
+        db.session.commit()
+        print(f"[init_db] 管理员密码: {admin_password}")
         print("[init_db] 数据库初始化完成")
 
 
