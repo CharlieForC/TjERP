@@ -1,10 +1,17 @@
-"""TjERP 应用主入口。"""
+﻿"""TjERP 应用主入口。"""
 import os
+import secrets
+import time
+from functools import wraps
 
-from flask import Flask, redirect, render_template, session, url_for
+from flask import Flask, redirect, render_template, request, session, url_for, jsonify
 
 from config import Config
 from models import db
+from services.auth_service import has_permission, rate_limit_check, csrf_token_valid
+
+# 启动时校验关键配置
+Config.validate()
 
 
 def create_app():
@@ -34,6 +41,52 @@ def create_app():
     app.register_blueprint(outbound_bp, url_prefix="/api/outbound")
     app.register_blueprint(inventory_bp, url_prefix="/api/inventory")
     app.register_blueprint(bom_bp, url_prefix="/api/bom")
+
+    # ============ 安全中间件 ============
+
+    @app.before_request
+    def security_middleware():
+        """每个请求执行的安全检查。"""
+        # 仅对 API 路由启用 CSRF 检查
+        if request.path.startswith("/api/") and request.method in ("POST", "PUT", "DELETE"):
+            # 登录 / 登出不需要 CSRF
+            if request.path not in ("/api/auth/login", "/api/auth/logout"):
+                csrf_header = request.headers.get("X-CSRF-Token", "")
+                csrf_cookie = request.cookies.get("csrf_token", "")
+                if not csrf_token_valid(csrf_header or csrf_cookie):
+                    return jsonify({"success": False, "message": "CSRF 验证失败", "data": None}), 403
+
+    @app.after_request
+    def security_headers(response):
+        """添加安全响应头。"""
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-XSS-Protection"] = "1; mode=block"
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        # 不暴露服务器版本
+        response.headers.pop("Server", None)
+        return response
+
+    @app.route("/api/csrf-token")
+    def get_csrf_token():
+        """返回当前 Session 的 CSRF Token。"""
+        if "csrf_token" not in session:
+            session["csrf_token"] = secrets.token_hex(32)
+        resp = jsonify({"success": True, "data": {"token": session["csrf_token"]}})
+        resp.set_cookie(
+            "csrf_token", session["csrf_token"],
+            httponly=False,  # JS 需要读取
+            samesite="Strict",
+            secure=False,    # 本地开发无 HTTPS
+            max_age=app.config["CSRF_TOKEN_EXPIRY"],
+        )
+        return resp
+
+    # 模板全局注入 has_permission，用于服务端条件渲染导航菜单
+    @app.context_processor
+    def inject_permissions():
+        return {"has_perm": lambda m, a="read": has_permission(m, a)}
 
     # ---------------- 页面路由 ----------------
     @app.route("/")
@@ -85,10 +138,20 @@ def create_app():
         """BOM 管理页。"""
         return render_page("bom.html")
 
+    # 模板 → 模块名 映射（dashboard 无需模块权限）
+    _MODULE_FOR_TEMPLATE = {
+        "users.html": "users", "materials.html": "materials",
+        "inbound.html": "inbound", "outbound.html": "outbound",
+        "inventory.html": "inventory", "bom.html": "bom",
+    }
+
     def render_page(template):
-        """统一页面渲染：校验登录态。"""
+        """统一页面渲染：校验登录态 + 模块权限。"""
         if "user_id" not in session:
             return redirect(url_for("login_page"))
+        module = _MODULE_FOR_TEMPLATE.get(template)
+        if module and not has_permission(module, "read"):
+            return render_template("dashboard.html"), 403
         return render_template(template)
 
     @app.errorhandler(404)
@@ -96,10 +159,15 @@ def create_app():
         """404 统一 JSON / 重定向处理。"""
         return {"success": False, "message": "资源不存在", "data": None}, 404
 
+    @app.errorhandler(500)
+    def server_error(e):
+        """500 错误不暴露内部信息。"""
+        return {"success": False, "message": "服务器内部错误", "data": None}, 500
+
     return app
 
 
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=app.config["TIANJI_DEBUG"])

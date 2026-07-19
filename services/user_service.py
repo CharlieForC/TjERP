@@ -1,8 +1,10 @@
-"""用户服务：用户增删改查、密码重置。"""
+﻿"""用户服务：用户增删改查、密码重置。"""
 from sqlalchemy import or_
 
 from models import db, User
 from services.auth_service import hash_password, parse_permissions, sanitize
+
+BUILTIN_ADMIN_ID = "admin"
 
 
 def list_users(keyword="", page=1, per_page=15):
@@ -50,24 +52,33 @@ def create_user(data):
 
 
 def update_user(user_id, data):
-    """更新用户信息（姓名/角色/权限/状态）。返回 (user, error)。"""
+    """更新用户信息（姓名/角色/权限/状态）。内置管理员角色不可变更。返回 (user, error)。"""
     user = User.query.get(user_id)
     if not user:
         return None, "用户不存在"
 
     user_name = sanitize(data.get("user_name"), 50)
     role = sanitize(data.get("role"), 20)
+
     if user_name:
         user.user_name = user_name
     if data.get("department") is not None:
         user.department = sanitize(data.get("department"), 100)
     if data.get("position") is not None:
         user.position = sanitize(data.get("position"), 100)
-    if role in ("admin", "manager", "operator", "viewer"):
+
+    # 内置管理员角色不可变更
+    if user_id == BUILTIN_ADMIN_ID:
+        if role and role != "admin":
+            return None, "内置管理员角色不可修改"
+    elif role in ("admin", "manager", "operator", "viewer"):
         user.role = role
-    if "permissions" in data:
+
+    if "permissions" in data and user_id != BUILTIN_ADMIN_ID:
         user.set_permissions(parse_permissions(data, user.role))
     if "is_active" in data:
+        if user_id == BUILTIN_ADMIN_ID and not data.get("is_active"):
+            return None, "内置管理员不可注销"
         user.is_active = bool(data.get("is_active"))
 
     # 新密码（可选）
@@ -87,7 +98,7 @@ def set_active(user_id, active):
     user = User.query.get(user_id)
     if not user:
         return None, "用户不存在"
-    if user.user_id == "admin" and not active:
+    if user.user_id == BUILTIN_ADMIN_ID and not active:
         return None, "内置管理员不允许注销"
     user.is_active = active
     db.session.commit()

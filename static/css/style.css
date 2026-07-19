@@ -1,4 +1,5 @@
-/* ??ERP 自定义样式 */
+﻿/* TjERP 自定义样式 */
+
 :root {
     --erp-primary: #0d6efd;
     --erp-success: #198754;
@@ -8,7 +9,6 @@
 
 body {
     background-color: #f5f6fa;
-    min-width: 1200px;
 }
 
 .page-container {
@@ -31,6 +31,20 @@ body {
     border-bottom: 2px solid #fff;
 }
 
+/* 移动端导航优化 */
+@media (max-width: 991.98px) {
+    .navbar .nav-link.active {
+        border-bottom: none;
+        background: rgba(255,255,255,0.15);
+        border-radius: 4px;
+    }
+    .navbar .d-flex.align-items-center {
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px 0;
+    }
+}
+
 /* 登录页 */
 .login-body {
     display: flex;
@@ -44,6 +58,13 @@ body {
     width: 400px;
     border: none;
     border-radius: 12px;
+}
+
+@media (max-width: 576px) {
+    .login-card {
+        width: 92%;
+        margin: 0 auto;
+    }
 }
 
 .login-logo {
@@ -81,6 +102,12 @@ body {
     color: #212529;
 }
 
+@media (max-width: 576px) {
+    .stat-value {
+        font-size: 22px;
+    }
+}
+
 /* 表格 */
 .table th {
     white-space: nowrap;
@@ -99,6 +126,11 @@ body {
 
 .sortable:hover {
     color: var(--erp-primary);
+}
+
+/* 移动端表格横向滚动 */
+.table-responsive {
+    -webkit-overflow-scrolling: touch;
 }
 
 /* 物料下拉搜索 */
@@ -225,4 +257,79 @@ body {
 /* 分页 */
 .pagination .page-link {
     font-size: 13px;
+}
+
+/* ---- 移动端适配 ---- */
+@media (max-width: 767.98px) {
+    .page-container {
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+
+    .card-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .card-header .btn {
+        font-size: 12px;
+        padding: 4px 10px;
+    }
+
+    .table th, .table td {
+        font-size: 12px;
+        padding: 6px 8px;
+    }
+
+    /* 仪表盘网格：小屏两列 */
+    .row.g-3.mb-3 > [class*="col-md-3"] {
+        width: 50%;
+    }
+
+    /* 弹窗全宽 */
+    .modal-dialog {
+        margin: 0.5rem;
+        max-width: calc(100vw - 1rem);
+    }
+
+    /* Toast 更窄 */
+    .toast {
+        min-width: 200px;
+        max-width: 90vw;
+    }
+
+    /* 按钮组在小屏缩小间距 */
+    .btn-group .btn,
+    .d-flex.gap-2 .btn {
+        padding: 4px 8px;
+        font-size: 12px;
+    }
+
+    /* 表单元素全宽 */
+    .row.g-2 > [class*="col"] {
+        margin-bottom: 8px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    /* 仪表盘：单列 */
+    .row.g-3.mb-3 > [class*="col-md-3"] {
+        width: 100%;
+    }
+
+    /* 表格更紧凑 */
+    .table th, .table td {
+        font-size: 11px;
+        padding: 4px 6px;
+    }
+
+    /* 隐藏非必要列（由 JS 动态控制更灵活，这里提供基础样式） */
+    th.optional-col,
+    td.optional-col {
+        display: none;
+    }
+
+    .navbar-brand {
+        font-size: 16px;
+    }
 }

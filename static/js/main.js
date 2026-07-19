@@ -1,13 +1,31 @@
 /**
- * ??ERP 公共 JS：API 封装、Toast 通知、权限渲染、通用工具函数。
+ * TjERP 公共 JS：API 封装、Toast 通知、权限渲染、通用工具函数。
  */
+
+// CSRF Token 缓存
+let csrfToken = null;
+async function fetchCsrfToken() {
+    if (csrfToken) return csrfToken;
+    try {
+        const res = await fetch("/api/csrf-token", { credentials: "same-origin" });
+        const data = await res.json();
+        if (data.success) csrfToken = data.data.token;
+        return csrfToken;
+    } catch (e) { return null; }
+}
 
 const api = {
     /** 统一 fetch 封装，返回 {success, message, data}。401 自动跳登录页。 */
     async request(method, url, body) {
+        const headers = { "Content-Type": "application/json" };
+        // POST / PUT / DELETE 请求自动附带 CSRF Token
+        if (method !== "GET") {
+            const token = await fetchCsrfToken();
+            if (token) headers["X-CSRF-Token"] = token;
+        }
         const options = {
             method,
-            headers: { "Content-Type": "application/json" },
+            headers,
             credentials: "same-origin",
         };
         if (body !== undefined) options.body = JSON.stringify(body);
@@ -28,7 +46,7 @@ const api = {
     del(url) { return this.request("DELETE", url); },
 };
 
-/** 右上角 Toast 通知。type: success / danger / warning / info */
+/** 右上角 Toast 通知。Type: success / danger / warning / info */
 function showToast(message, type = "success") {
     const container = document.getElementById("toastContainer");
     if (!container) { alert(message); return; }
@@ -115,10 +133,10 @@ async function loadCurrentUser() {
 function applyPermissions() {
     if (!currentUser) return;
     const perms = currentUser.permissions || {};
-    // 菜单：hidden 模块不显示
-    document.querySelectorAll("#navMenu [data-module]").forEach(item => {
-        const module = item.dataset.module;
-        if ((perms[module] || "hidden") === "hidden") item.style.display = "none";
+    // 导航菜单：无 read 权限隐藏对应菜单
+    document.querySelectorAll("#navMenu [data-page]").forEach(link => {
+        const page = link.dataset.page;
+        if (page !== "dashboard" && perms[page] === "hidden") link.style.display = "none";
     });
     // 按钮：非 write 隐藏写操作按钮
     document.querySelectorAll("[data-write-only]").forEach(btn => {
@@ -147,7 +165,7 @@ function canWrite(module) {
     return (currentUser.permissions || {})[module] === "write";
 }
 
-/** 登出。 */
+/** 退出。 */
 async function doLogout() {
     await api.post("/api/auth/logout");
     window.location.href = "/login";

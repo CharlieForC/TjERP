@@ -1,12 +1,14 @@
-"""数据库初始化脚本：建表并写入默认管理员账号。"""
+﻿"""数据库初始化脚本：建表并写入默认管理员账号。"""
 import json
+import os
+import secrets
 
 from werkzeug.security import generate_password_hash
 
 from app import app
 from models import db, User
 
-# 默认角色权限模板
+# 角色默认权限模板
 ROLE_PERMISSIONS = {
     "admin": {m: "write" for m in ["users", "materials", "inbound", "outbound", "inventory", "bom"]},
     "manager": {"users": "read", "materials": "write", "inbound": "write",
@@ -16,23 +18,33 @@ ROLE_PERMISSIONS = {
     "viewer": {m: "read" for m in ["users", "materials", "inbound", "outbound", "inventory", "bom"]},
 }
 
+BUILTIN_ADMIN_ID = "admin"
+
 
 def init_db():
-    """创建所有表，并插入默认管理员账号（幂等）。"""
+    """创建所有表，并插入默认管理员账号。"""
+    admin_password = os.environ.get("TIANJI_ADMIN_PASSWORD")
+    if not admin_password:
+        admin_password = secrets.token_urlsafe(12)
+        print(f"[init_db] 未设置 TIANJI_ADMIN_PASSWORD，已自动生成: {admin_password}")
+    elif len(admin_password) < 8:
+        print("[init_db] 错误：TIANJI_ADMIN_PASSWORD 长度至少 8 位！")
+        raise SystemExit(1)
+
     with app.app_context():
         db.create_all()
-        if not User.query.get("admin"):
+        if not User.query.get(BUILTIN_ADMIN_ID):
             admin = User(
-                user_id="admin",
+                user_id=BUILTIN_ADMIN_ID,
                 user_name="系统管理员",
-                password_hash=generate_password_hash("admin123"),
+                password_hash=generate_password_hash(admin_password),
                 role="admin",
                 is_active=True,
                 permissions=json.dumps(ROLE_PERMISSIONS["admin"], ensure_ascii=False),
             )
             db.session.add(admin)
             db.session.commit()
-            print("[init_db] 默认管理员已创建：admin / admin123")
+            print(f"[init_db] 默认管理员已创建（密码: {admin_password}）")
         else:
             print("[init_db] 管理员账号已存在，跳过创建")
         print("[init_db] 数据库初始化完成")

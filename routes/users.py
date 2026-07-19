@@ -1,12 +1,15 @@
-"""用户管理路由（users 模块权限控制）。"""
-from flask import Blueprint, request
+﻿"""用户管理路由（users 模块权限控制）。"""
+from flask import Blueprint, request, session
 
 from config import Config
 from services import user_service
-from services.auth_service import api_response, require_permission, log_operation
+from services.auth_service import api_response, require_permission, log_operation, sanitize
 from models import db
 
 users_bp = Blueprint("users", __name__)
+
+# 内置管理员不可被修改角色或注销
+BUILTIN_ADMIN_ID = "admin"
 
 
 @users_bp.get("")
@@ -52,8 +55,24 @@ def get_user(user_id):
 @users_bp.put("/<user_id>")
 @require_permission("users", "write")
 def update_user(user_id):
-    """更新用户信息。"""
+    """更新用户信息（禁止修改内置管理员角色 / 禁止自提权）。"""
     data = request.get_json(silent=True) or {}
+    current_user_id = session.get("user_id")
+
+    # 禁止修改内置管理员的角色
+    if user_id == BUILTIN_ADMIN_ID:
+        safe_data = {k: v for k, v in data.items() if k not in ("role", "permissions", "is_active")}
+        if "role" in data and data["role"] != "admin":
+            return api_response(False, "内置管理员角色不可修改", status=403)
+        data = safe_data
+
+    # 禁止用户自行提权（即使有 users:write，也不允许改自己的 role/permissions）
+    if user_id == current_user_id:
+        if "role" in data and data.get("role") != session.get("role"):
+            return api_response(False, "不可修改自己的角色", status=403)
+        if "permissions" in data:
+            return api_response(False, "不可修改自己的权限", status=403)
+
     user, err = user_service.update_user(user_id, data)
     if err:
         return api_response(False, err, status=400)
@@ -66,6 +85,9 @@ def update_user(user_id):
 @require_permission("users", "write")
 def delete_user(user_id):
     """注销用户（软删除）。"""
+    # 禁止注销自己
+    if user_id == session.get("user_id"):
+        return api_response(False, "不可注销自己的账号", status=403)
     user, err = user_service.set_active(user_id, False)
     if err:
         return api_response(False, err, status=400)
@@ -78,6 +100,9 @@ def delete_user(user_id):
 @require_permission("users", "write")
 def toggle_active(user_id):
     """启用/注销切换。"""
+    # 禁止切换自己的状态
+    if user_id == session.get("user_id"):
+        return api_response(False, "不可修改自己的启用状态", status=403)
     from models import User
     target = User.query.get(user_id)
     if not target:

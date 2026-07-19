@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
@@ -19,12 +19,24 @@
         <div class="collapse navbar-collapse" id="mainNav">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0" id="navMenu">
                 <li class="nav-item"><a class="nav-link" href="/dashboard" data-page="dashboard">仪表盘</a></li>
+                {% if has_perm("materials") %}
                 <li class="nav-item" data-module="materials"><a class="nav-link" href="/materials" data-page="materials">物料管理</a></li>
+                {% endif %}
+                {% if has_perm("inbound") %}
                 <li class="nav-item" data-module="inbound"><a class="nav-link" href="/inbound" data-page="inbound">入库管理</a></li>
+                {% endif %}
+                {% if has_perm("outbound") %}
                 <li class="nav-item" data-module="outbound"><a class="nav-link" href="/outbound" data-page="outbound">出库管理</a></li>
+                {% endif %}
+                {% if has_perm("inventory") %}
                 <li class="nav-item" data-module="inventory"><a class="nav-link" href="/inventory" data-page="inventory">库存查询</a></li>
+                {% endif %}
+                {% if has_perm("bom") %}
                 <li class="nav-item" data-module="bom"><a class="nav-link" href="/bom" data-page="bom">BOM管理</a></li>
+                {% endif %}
+                {% if has_perm("users") %}
                 <li class="nav-item" data-module="users"><a class="nav-link" href="/users" data-page="users">用户管理</a></li>
+                {% endif %}
             </ul>
             <div class="d-flex align-items-center text-white">
                 <span class="me-3" id="currentUserInfo"></span>
