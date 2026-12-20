@@ -6,14 +6,14 @@
     <div class="card-body py-2 d-flex align-items-center gap-2 flex-wrap">
         <strong class="me-2">物料反查</strong>
         <input type="text" class="form-control form-control-sm" id="reverseSearchInput"
-               placeholder="输入物料编码，查询包含该物料的所有BOM" style="width: 320px;">
+               placeholder="输入物料编码、名称、规格型号或子BOM编号" style="width: 320px;">
         <button class="btn btn-sm btn-outline-primary" id="btnReverseSearch">查询</button>
     </div>
     <div class="card-body p-0 d-none" id="reverseResultWrap">
         <div class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead class="table-light">
-                    <tr><th>BOM编号</th><th>名称</th><th>版本</th><th>位置号</th><th>数量</th><th>引用路径</th></tr>
+                    <tr><th>匹配物料 / 子BOM</th><th>规格型号</th><th>BOM编号</th><th>名称</th><th>版本</th><th>位置号</th><th>数量</th><th>引用路径</th></tr>
                 </thead>
                 <tbody id="reverseResultBody"></tbody>
             </table>
@@ -25,7 +25,7 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
         <strong>BOM 管理</strong>
         <div class="d-flex gap-2">
-            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="编号 / 名称" style="width: 200px;">
+            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="BOM编号 / 名称 / 明细物料编码、名称或规格" style="width: 340px;">
             <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
             <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>新增BOM</button>
         </div>
@@ -85,8 +85,15 @@
                 </form>
 
                 <hr>
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <strong>BOM 明细</strong>
+                <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                    <strong class="me-auto">BOM 明细</strong>
+                    {% if has_perm("materials", "read") %}
+                    <div class="position-relative" style="width: 330px; max-width: 100%;">
+                        <input type="text" class="form-control form-control-sm" id="bomMaterialSearch"
+                               placeholder="按编码、名称或规格搜索，选中添加物料" autocomplete="off">
+                        <div class="list-group position-absolute w-100 shadow material-dropdown" id="bomMaterialDropdown"></div>
+                    </div>
+                    {% endif %}
                     <button type="button" class="btn btn-sm btn-outline-success" id="btnAddRow">手动添加行</button>
                 </div>
                 <div class="mb-2">

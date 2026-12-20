@@ -11,7 +11,9 @@ let selectedMaterial = null;
 let inboundModal;
 
 document.addEventListener("DOMContentLoaded", () => {
-    inboundModal = new bootstrap.Modal(document.getElementById("inboundModal"));
+    const modal = document.getElementById("inboundModal");
+    inboundModal = new bootstrap.Modal(modal);
+    modal.addEventListener("shown.bs.modal", () => document.getElementById("materialSearch").focus());
 
     // 初始化日期为今日
     const today = new Date().toISOString().slice(0, 10);
@@ -49,13 +51,14 @@ async function loadInbound(p) {
     const { items, total, pages } = res.data;
     document.getElementById("totalInfo").textContent = `共 ${total} 条记录`;
     if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">暂无数据</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">暂无数据</td></tr>';
     } else {
         tbody.innerHTML = items.map(r => `
             <tr>
                 <td>${esc(r.inbound_no)}</td>
                 <td>${esc(r.material_code)}</td>
                 <td>${esc(r.material_name)}</td>
+                <td>${esc(r.spec_model || "-")}</td>
                 <td class="small">${esc(r.inbound_time)}</td>
                 <td>${fmtNum(r.quantity)}</td>
                 <td>${fmtNum(r.unit_price)}</td>
@@ -74,8 +77,8 @@ async function loadInbound(p) {
 /** 物料选中回调。 */
 function onMaterialSelected(m) {
     selectedMaterial = m;
-    document.getElementById("mSpec").textContent = m.spec_model || "-";
-    document.getElementById("mUnit").textContent = m.unit || "-";
+    document.getElementById("mSpec").textContent = m?.spec_model || "-";
+    document.getElementById("mUnit").textContent = m?.unit || "-";
     calcTotal();
 }
 

@@ -11,7 +11,9 @@ let selectedMaterial = null;
 let outboundModal;
 
 document.addEventListener("DOMContentLoaded", () => {
-    outboundModal = new bootstrap.Modal(document.getElementById("outboundModal"));
+    const modal = document.getElementById("outboundModal");
+    outboundModal = new bootstrap.Modal(modal);
+    modal.addEventListener("shown.bs.modal", () => document.getElementById("materialSearch").focus());
 
     const today = new Date().toISOString().slice(0, 10);
     document.getElementById("startDate").value = today;
@@ -47,13 +49,14 @@ async function loadOutbound(p) {
     const { items, total, pages } = res.data;
     document.getElementById("totalInfo").textContent = `共 ${total} 条记录`;
     if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">暂无数据</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">暂无数据</td></tr>';
     } else {
         tbody.innerHTML = items.map(r => `
             <tr>
                 <td>${esc(r.outbound_no)}</td>
                 <td>${esc(r.material_code)}</td>
                 <td>${esc(r.material_name)}</td>
+                <td>${esc(r.spec_model || "-")}</td>
                 <td class="small">${esc(r.outbound_time)}</td>
                 <td>${fmtNum(r.quantity)}</td>
                 <td>${esc(r.usage_purpose)}</td>
@@ -70,9 +73,9 @@ async function loadOutbound(p) {
 /** 物料选中回调。 */
 function onMaterialSelected(m) {
     selectedMaterial = m;
-    document.getElementById("mSpec").textContent = m.spec_model || "-";
-    document.getElementById("mUnit").textContent = m.unit || "-";
-    document.getElementById("mStock").textContent = fmtNum(m.stock_quantity);
+    document.getElementById("mSpec").textContent = m?.spec_model || "-";
+    document.getElementById("mUnit").textContent = m?.unit || "-";
+    document.getElementById("mStock").textContent = m ? fmtNum(m.stock_quantity) : "-";
     validateQty();
 }
 

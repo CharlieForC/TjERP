@@ -204,22 +204,31 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /**
  * 物料搜索选择器：绑定搜索输入框 + 下拉列表。
- * onSelect(material) 选中后回调，material 含 stock_quantity。
+ * 选中时回调 onSelect(material)，重新输入时用 null 清除旧选择。
  */
 function bindMaterialSearch(inputId, dropdownId, hiddenId, onSelect) {
     const input = document.getElementById(inputId);
     const dropdown = document.getElementById(dropdownId);
-    const hidden = document.getElementById(hiddenId);
+    const hidden = hiddenId ? document.getElementById(hiddenId) : null;
     let timer = null;
-    let materials = [];
+    let revision = 0;
 
-    input.addEventListener("input", () => {
-        hidden.value = "";
+    function closeDropdown() {
         clearTimeout(timer);
+        revision++;
+        dropdown.classList.remove("show");
+        dropdown.replaceChildren();
+    }
+
+    function search() {
+        closeDropdown();
         const q = input.value.trim();
+        if (!q || hidden?.value) return;
+        const current = revision;
         timer = setTimeout(async () => {
             const res = await api.get("/api/materials/search?q=" + encodeURIComponent(q));
-            materials = res.success ? res.data : [];
+            if (current !== revision || input.value.trim() !== q) return;
+            const materials = res.success ? res.data : [];
             if (!materials.length) {
                 dropdown.innerHTML = '<div class="list-group-item text-muted">无匹配物料</div>';
                 dropdown.classList.add("show");
@@ -228,22 +237,30 @@ function bindMaterialSearch(inputId, dropdownId, hiddenId, onSelect) {
             dropdown.innerHTML = materials.map((m, i) => `
                 <a class="list-group-item list-group-item-action" data-idx="${i}">
                     <strong>${esc(m.material_code)}</strong> ${esc(m.material_name)}
-                    <span class="text-muted small float-end">库存 ${fmtNum(m.stock_quantity)} ${esc(m.unit || "")}</span>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-break">规格型号 ${esc(m.spec_model || "-")}</span>
+                        <span class="text-muted text-nowrap">库存 ${fmtNum(m.stock_quantity)} ${esc(m.unit || "")}</span>
+                    </div>
                 </a>`).join("");
             dropdown.classList.add("show");
             dropdown.querySelectorAll("a").forEach(a => {
                 a.addEventListener("mousedown", (e) => {
                     e.preventDefault();
                     const m = materials[parseInt(a.dataset.idx, 10)];
-                    hidden.value = m.material_code;
-                    input.value = `${m.material_code} ${m.material_name}`;
-                    dropdown.classList.remove("show");
+                    if (hidden) hidden.value = m.material_code;
+                    input.value = [m.material_code, m.material_name, m.spec_model].filter(Boolean).join(" ");
+                    closeDropdown();
                     onSelect(m);
                 });
             });
         }, 250);
-    });
+    }
 
-    input.addEventListener("blur", () => setTimeout(() => dropdown.classList.remove("show"), 200));
-    input.addEventListener("focus", () => { if (dropdown.innerHTML) dropdown.classList.add("show"); });
+    input.addEventListener("input", () => {
+        if (hidden) hidden.value = "";
+        onSelect(null);
+        search();
+    });
+    input.addEventListener("blur", closeDropdown);
+    input.addEventListener("focus", search);
 }

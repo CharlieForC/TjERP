@@ -70,10 +70,13 @@ def create_bom():
 @bom_bp.get("/reverse-search")
 @require_permission("bom", "read")
 def reverse_search():
-    """物料反查：查询包含指定物料的所有 BOM（含路径）。"""
+    """q 按编码、名称或规格检索，material_code 保留精确反查。"""
+    keyword = request.args.get("q", "").strip()
+    if keyword:
+        return api_response(True, "", bom_service.reverse_search_by_keyword(keyword))
     material_code = request.args.get("material_code", "").strip()
     if not material_code:
-        return api_response(False, "请输入物料编码", status=400)
+        return api_response(False, "请输入物料编码、名称或规格型号", status=400)
     return api_response(True, "", bom_service.reverse_search(material_code))
 
 

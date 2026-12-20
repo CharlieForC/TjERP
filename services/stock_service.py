@@ -1,10 +1,9 @@
 """库存服务：入库/出库/撤销/库存查询，全部使用数据库事务。"""
 from datetime import datetime
 
-from sqlalchemy import or_
-
 from models import db, Material, Inventory, InboundRecord, OutboundRecord
 from services.auth_service import sanitize
+from services.material_service import material_matches
 
 
 def generate_order_no(prefix, model, field):
@@ -108,15 +107,10 @@ def cancel_inbound(inbound_no):
 
 
 def list_inbound(keyword="", start_date="", end_date="", page=1, per_page=15):
-    """入库记录分页查询，支持物料编码/名称模糊与日期范围筛选。"""
+    """入库记录分页查询，支持单号、物料编码、名称、规格和日期范围筛选。"""
     query = InboundRecord.query.join(Material, InboundRecord.material_code == Material.material_code)
     if keyword:
-        like = f"%{keyword}%"
-        query = query.filter(or_(
-            InboundRecord.material_code.like(like),
-            Material.material_name.like(like),
-            InboundRecord.inbound_no.like(like),
-        ))
+        query = query.filter(material_matches(keyword, InboundRecord.inbound_no))
     start = _parse_date(start_date)
     if start:
         query = query.filter(InboundRecord.inbound_time >= start)
@@ -202,12 +196,7 @@ def list_outbound(keyword="", start_date="", end_date="", page=1, per_page=15):
     """出库记录分页查询。"""
     query = OutboundRecord.query.join(Material, OutboundRecord.material_code == Material.material_code)
     if keyword:
-        like = f"%{keyword}%"
-        query = query.filter(or_(
-            OutboundRecord.material_code.like(like),
-            Material.material_name.like(like),
-            OutboundRecord.outbound_no.like(like),
-        ))
+        query = query.filter(material_matches(keyword, OutboundRecord.outbound_no))
     start = _parse_date(start_date)
     if start:
         query = query.filter(OutboundRecord.outbound_time >= start)
@@ -223,11 +212,8 @@ def list_inventory(keyword="", status="", page=1, per_page=15):
     """库存总览：为所有物料生成视图（无库存记录视为 0），支持状态筛选。"""
     query = db.session.query(Material).outerjoin(Inventory, Material.material_code == Inventory.material_code)
     if keyword:
-        like = f"%{keyword}%"
-        query = query.filter(or_(
-            Material.material_code.like(like),
-            Material.material_name.like(like),
-        ))
+        # 物料编辑页按编码读取安全库存，精确命中优先，避免被规格匹配挤出首页。
+        query = query.filter(material_matches(keyword)).order_by((Material.material_code == keyword).desc())
     query = query.order_by(Material.material_code.asc())
     materials = query.all()
 

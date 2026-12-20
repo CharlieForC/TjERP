@@ -5,16 +5,17 @@ from models import db, Material, Inventory, InboundRecord, OutboundRecord, BOMDe
 from services.auth_service import sanitize
 
 
+def material_matches(keyword, *extra_columns):
+    """各模块共用的物料检索条件。规格中的 % 和 _ 按字面匹配。"""
+    columns = (Material.material_code, Material.material_name, Material.spec_model, *extra_columns)
+    return or_(*(column.contains(keyword, autoescape=True) for column in columns))
+
+
 def list_materials(keyword="", page=1, per_page=15, sort="material_code", order="asc"):
-    """分页查询物料，支持编码/名称/类型搜索与排序。"""
+    """分页查询物料，支持编码/名称/规格/类型搜索与排序。"""
     query = Material.query
     if keyword:
-        like = f"%{keyword}%"
-        query = query.filter(or_(
-            Material.material_code.like(like),
-            Material.material_name.like(like),
-            Material.material_type.like(like),
-        ))
+        query = query.filter(material_matches(keyword, Material.material_type))
     sort_col = getattr(Material, sort, Material.material_code)
     query = query.order_by(sort_col.desc() if order == "desc" else sort_col.asc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
@@ -22,14 +23,13 @@ def list_materials(keyword="", page=1, per_page=15, sort="material_code", order=
 
 
 def search_materials(keyword="", limit=20):
-    """物料下拉搜索（编码/名称模糊匹配），附带库存数量。"""
+    """物料下拉搜索（编码/名称/规格模糊匹配），附带库存数量。"""
     query = Material.query
     if keyword:
-        like = f"%{keyword}%"
-        query = query.filter(or_(
-            Material.material_code.like(like),
-            Material.material_name.like(like),
-        ))
+        query = query.filter(material_matches(keyword)).order_by(
+            (Material.material_code == keyword).desc(),
+            (Material.spec_model == keyword).desc(),
+        )
     materials = query.order_by(Material.material_code.asc()).limit(limit).all()
     results = []
     for m in materials:
@@ -46,13 +46,16 @@ def create_material(data):
     name = sanitize(data.get("material_name"), 100)
     if not code or not name:
         return None, "物料编码和名称不能为空"
+    spec = sanitize(data.get("spec_model"), 100)
+    if not spec:
+        return None, "请填写规格型号"
     if Material.query.get(code):
         return None, f"物料编码 {code} 已存在"
 
     material = Material(
         material_code=code,
         material_name=name,
-        spec_model=sanitize(data.get("spec_model"), 100),
+        spec_model=spec,
         material_type=sanitize(data.get("material_type"), 50),
         brand=sanitize(data.get("brand"), 50),
         storage_location=sanitize(data.get("storage_location"), 100),
@@ -91,7 +94,8 @@ def update_material(code, data):
         return None, "物料名称不能为空"
 
     material.material_name = name
-    material.spec_model = sanitize(data.get("spec_model"), 100)
+    if "spec_model" in data:
+        material.spec_model = sanitize(data["spec_model"], 100)
     material.material_type = sanitize(data.get("material_type"), 50)
     material.brand = sanitize(data.get("brand"), 50)
     material.storage_location = sanitize(data.get("storage_location"), 100)

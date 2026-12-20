@@ -11,7 +11,12 @@ let editingCode = null;
 let materialModal;
 
 document.addEventListener("DOMContentLoaded", () => {
-    materialModal = new bootstrap.Modal(document.getElementById("materialModal"));
+    const modal = document.getElementById("materialModal");
+    materialModal = new bootstrap.Modal(modal);
+    modal.addEventListener("show.bs.modal", () => {
+        document.getElementById("fSpec").required = !editingCode;
+        document.getElementById("specRequired").hidden = !!editingCode;
+    });
 
     document.getElementById("btnSearch").addEventListener("click", () => {
         keyword = document.getElementById("searchInput").value.trim();
@@ -122,6 +127,11 @@ async function saveMaterial() {
     };
     if (!data.material_code || !data.material_name) {
         showToast("物料编码和名称不能为空", "warning");
+        return;
+    }
+    if (!editingCode && !data.spec_model) {
+        showToast("请填写规格型号", "warning");
+        document.getElementById("fSpec").focus();
         return;
     }
     const res = editingCode

@@ -7,14 +7,21 @@ from flask import current_app
 
 from models import db, Material, BOMHeader, BOMDetail, BOMChangeLog
 from services.auth_service import sanitize
+from services.material_service import material_matches
 
 
 def list_boms(keyword="", page=1, per_page=15):
-    """BOM 分页列表，支持编号/名称搜索。"""
+    """BOM 分页列表，支持编号、名称和直接引用的物料搜索。"""
     query = BOMHeader.query
     if keyword:
-        like = f"%{keyword}%"
-        query = query.filter(or_(BOMHeader.bom_no.like(like), BOMHeader.bom_name.like(like)))
+        matching_boms = db.select(BOMDetail.bom_no).join(
+            Material, BOMDetail.material_code == Material.material_code
+        ).where(BOMDetail.is_sub_bom.is_(False), material_matches(keyword))
+        query = query.filter(or_(
+            BOMHeader.bom_no.contains(keyword, autoescape=True),
+            BOMHeader.bom_name.contains(keyword, autoescape=True),
+            BOMHeader.bom_no.in_(matching_boms),
+        ))
     query = query.order_by(BOMHeader.created_at.desc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
     return pagination, [b.to_dict() for b in pagination.items]
@@ -282,6 +289,27 @@ def _expand_node(bom_no, depth, max_depth, path):
                                  if BOMHeader.query.get(detail.material_code) else "")
         node["children"].append(child)
     return node
+
+
+def reverse_search_by_keyword(keyword):
+    """只反查已被引用的物料，同规格的多个编码分别保留引用路径。"""
+    referenced = db.select(BOMDetail.material_code).where(BOMDetail.is_sub_bom.is_(False))
+    materials = Material.query.filter(
+        Material.material_code.in_(referenced), material_matches(keyword)
+    ).order_by(Material.material_code)
+    results = []
+    for material in materials:
+        for row in reverse_search(material.material_code):
+            row.update(material_code=material.material_code, material_name=material.material_name,
+                       spec_model=material.spec_model)
+            results.append(row)
+    # 保留直接输入子 BOM 编号的反查功能。
+    sub_bom = db.session.get(BOMHeader, keyword)
+    if sub_bom:
+        for row in reverse_search(keyword):
+            row.update(material_code=keyword, material_name=sub_bom.bom_name, spec_model="")
+            results.append(row)
+    return results
 
 
 def reverse_search(material_code, max_depth=None):

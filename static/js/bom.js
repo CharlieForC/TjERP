@@ -26,7 +26,19 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("btnSaveBom").addEventListener("click", saveBom);
     document.getElementById("btnParsePaste").addEventListener("click", parsePaste);
     document.getElementById("btnClearRows").addEventListener("click", clearDetailRows);
-    document.getElementById("btnAddRow").addEventListener("click", addManualRow);
+    document.getElementById("btnAddRow").addEventListener("click", () => addManualRow());
+    const picker = document.getElementById("bomMaterialSearch");
+    if (picker) {
+        bindMaterialSearch("bomMaterialSearch", "bomMaterialDropdown", null, material => {
+            if (!material) return;
+            addManualRow(material.material_code);
+            picker.value = "";
+        });
+        document.getElementById("bomModal").addEventListener("show.bs.modal", () => { picker.value = ""; });
+    }
+    document.getElementById("reverseSearchInput").addEventListener("keydown", e => {
+        if (e.key === "Enter" && !e.isComposing) reverseSearch();
+    });
     document.getElementById("btnReverseSearch").addEventListener("click", reverseSearch);
 
     loadBoms(1);
@@ -161,9 +173,9 @@ function syncDetailRowFromTable() {
 }
 
 /** 手动添加一行。 */
-function addManualRow() {
+function addManualRow(code = "") {
     detailRows.push({
-        material_code: "",
+        material_code: code,
         position_no: "",
         quantity: 1,
         install_method: "",
@@ -489,20 +501,22 @@ function changeTypeLabel(type) {
 
 /** 物料反查。 */
 async function reverseSearch() {
-    const code = document.getElementById("reverseSearchInput").value.trim();
-    if (!code) { showToast("请输入物料编码", "warning"); return; }
+    const query = document.getElementById("reverseSearchInput").value.trim();
+    if (!query) { showToast("请输入物料编码、名称或规格型号", "warning"); return; }
 
-    const res = await api.get(`/api/bom/reverse-search?material_code=${encodeURIComponent(code)}`);
+    const res = await api.get(`/api/bom/reverse-search?q=${encodeURIComponent(query)}`);
     const wrap = document.getElementById("reverseResultWrap");
     const tbody = document.getElementById("reverseResultBody");
 
     if (!res.success) { showToast(res.message, "danger"); return; }
 
     if (!res.data.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-muted text-center py-3">未找到引用该物料的 BOM</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-muted text-center py-3">未找到匹配的 BOM 引用</td></tr>';
     } else {
         tbody.innerHTML = res.data.map(r => `
             <tr>
+                <td>${esc(r.material_code)} ${esc(r.material_name)}</td>
+                <td>${esc(r.spec_model || "-")}</td>
                 <td><a href="javascript:void(0)" onclick="openDetailModal('${esc(r.bom_no)}')">${esc(r.bom_no)}</a></td>
                 <td>${esc(r.bom_name)}</td>
                 <td>${esc(r.version)}</td>
