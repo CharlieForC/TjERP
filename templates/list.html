@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% set subjects = {"materials":"物料", "inbound":"入库", "outbound":"出库", "users":"用户", "bom":"BOM"} %}
+{% set hints = {
+  "materials":"编码、名称、规格或类型", "users":"编号、姓名、部门或岗位",
+  "inventory":"物料编码、名称或规格", "bom":"BOM 编号、名称或明细物料",
+  "inbound":"单号、物料编码、名称或规格", "outbound":"单号、物料编码、名称或规格"
+} %}
+{% block actions %}
+    {% if module == "inventory" %}
+    <button class="btn btn-outline-primary" id="btnExport">{{ icon('inbound') }}导出 CSV</button>
+    {% else %}
+    <button class="btn btn-primary" id="btnAdd" data-write-only>{{ icon('plus') }}新增{{ subjects[module] }}</button>
+    {% endif %}
+{% endblock %}
+{% block content %}
+{% block before_list %}{% endblock %}
+<section class="card list-card">
+    <form class="filters" id="listFilters" role="search">
+        <div class="search-field">
+            {{ icon('search',17) }}
+            <input type="search" class="form-control" name="q" id="searchInput" placeholder="{{ hints[module] }}" aria-label="{{ hints[module] }}" autocomplete="off">
+        </div>
+        {% if module == 'inventory' %}
+        <select class="form-select" name="status" id="statusFilter" aria-label="库存状态">
+            <option value="">全部状态</option>
+            <option value="attention">需关注（预警及缺货）</option>
+            <option value="normal">正常</option>
+            <option value="warning">预警</option>
+            <option value="out">缺货</option>
+        </select>
+        {% elif module in ('inbound','outbound') %}
+        <div class="date-pair">
+            <input type="date" class="form-control" name="start_date" id="startDate" aria-label="开始日期">
+            <span>至</span>
+            <input type="date" class="form-control" name="end_date" id="endDate" aria-label="结束日期">
+        </div>
+        <button class="btn btn-light" id="todayOnly" type="button">今天</button>
+        {% endif %}
+        <button class="btn btn-primary" id="btnSearch" type="submit">查询</button>
+        <button class="btn btn-light" id="btnReset" type="reset">重置</button>
+    </form>
+    <div class="table-responsive list-scroll" id="listScroll">
+        <table class="table table-hover mb-0">
+            <thead><tr>{% block columns %}{% endblock %}</tr></thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+    <div class="card-footer list-footer">
+        <span id="totalInfo" aria-live="polite">正在加载…</span>
+        <select class="form-select form-select-sm" id="pageSize" aria-label="每页条数">
+            {% for size in (15,30,50,100) %}<option value="{{ size }}">{{ size }} 条 / 页</option>{% endfor %}
+        </select>
+        <nav aria-label="列表分页"><ul class="pagination pagination-sm mb-0" id="pagination"></ul></nav>
+    </div>
+</section>
+{% block dialogs %}{% endblock %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/list.js') }}"></script>
+<script src="{{ url_for('static', filename='js/' + ('stock' if module in ('inbound','outbound') else module) + '.js') }}"></script>
+{% endblock %}

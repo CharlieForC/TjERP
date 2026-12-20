@@ -7,49 +7,76 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body>
-<nav class="navbar navbar-expand-lg navbar-dark bg-primary sticky-top">
-    <div class="container-fluid">
-        <a class="navbar-brand fw-bold" href="/dashboard">
-            <span class="brand-badge">TJ</span> TjERP
-        </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="mainNav">
-            <ul class="navbar-nav me-auto mb-2 mb-lg-0" id="navMenu">
-                <li class="nav-item"><a class="nav-link" href="/dashboard" data-page="dashboard">仪表盘</a></li>
-                {% if has_perm("materials") %}
-                <li class="nav-item" data-module="materials"><a class="nav-link" href="/materials" data-page="materials">物料管理</a></li>
+{% from "ui.html" import icon, brand %}
+{% set menus = [
+    ("工作台", [("dashboard", "仪表盘")]),
+    ("库存业务", [("inventory", "库存查询"), ("inbound", "入库管理"), ("outbound", "出库管理")]),
+    ("基础资料", [("materials", "物料管理"), ("bom", "BOM 管理")]),
+    ("系统", [("users", "用户管理")])
+] %}
+<body data-module="{{ module }}" data-today="{{ today.isoformat() }}"
+      data-write="{{ 'yes' if has_perm(module, 'write') else 'no' }}">
+<aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="mainNav" aria-label="模块导航">
+    <div class="brand-row">
+        <a class="brand" href="/dashboard" aria-label="TjERP 首页">{{ brand() }}</a>
+        <button class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#mainNav" aria-label="关闭导航"></button>
+    </div>
+    <nav id="navMenu">
+        {% for section, links in menus %}
+            {% set visible = namespace(header=false) %}
+            {% for key, title in links %}
+                {% if key == "dashboard" or has_perm(key) %}
+                    {% if not visible.header %}
+                    <div class="nav-section">{{ section }}</div>
+                    {% set visible.header = true %}
+                    {% endif %}
+                    <a href="/{{ key }}" class="nav-link{% if key == module %} active{% endif %}" data-page="{{ key }}"
+                       {% if key == module %}aria-current="page"{% endif %} title="{{ title }}">
+                        {{ icon(key, 19) }}<span>{{ title }}</span>
+                    </a>
                 {% endif %}
-                {% if has_perm("inbound") %}
-                <li class="nav-item" data-module="inbound"><a class="nav-link" href="/inbound" data-page="inbound">入库管理</a></li>
-                {% endif %}
-                {% if has_perm("outbound") %}
-                <li class="nav-item" data-module="outbound"><a class="nav-link" href="/outbound" data-page="outbound">出库管理</a></li>
-                {% endif %}
-                {% if has_perm("inventory") %}
-                <li class="nav-item" data-module="inventory"><a class="nav-link" href="/inventory" data-page="inventory">库存查询</a></li>
-                {% endif %}
-                {% if has_perm("bom") %}
-                <li class="nav-item" data-module="bom"><a class="nav-link" href="/bom" data-page="bom">BOM管理</a></li>
-                {% endif %}
-                {% if has_perm("users") %}
-                <li class="nav-item" data-module="users"><a class="nav-link" href="/users" data-page="users">用户管理</a></li>
-                {% endif %}
-            </ul>
-            <div class="d-flex align-items-center text-white">
-                <span class="me-3" id="currentUserInfo"></span>
-                <button class="btn btn-outline-light btn-sm me-2" id="btnChangePwd">修改密码</button>
-                <button class="btn btn-outline-light btn-sm" id="btnLogout">退出</button>
+            {% endfor %}
+        {% endfor %}
+    </nav>
+    <div class="sidebar-bottom"><span class="brand-dot"></span>库存管理系统</div>
+</aside>
+
+<div class="workspace">
+    <header class="topbar">
+        <button class="icon-button d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#mainNav" aria-label="打开导航">{{ icon('menu', 21) }}</button>
+        <button class="icon-button d-none d-lg-inline-flex" id="navToggle" title="收起或展开导航" aria-label="收起或展开导航" aria-controls="mainNav">{{ icon('menu', 20) }}</button>
+        {% if has_perm("inventory") or has_perm("materials") %}
+        <form class="quick-find" action="{{ '/inventory' if has_perm('inventory') else '/materials' }}" role="search">
+            {{ icon('search') }}
+            <input name="q" id="quickQuery" type="search" placeholder="{{ '查询库存' if has_perm('inventory') else '查找物料' }} · 编码 / 名称 / 规格" autocomplete="off" aria-label="查找物料">
+            <kbd>Ctrl K</kbd>
+        </form>
+        {% endif %}
+        <span class="top-date">{{ icon('calendar', 16) }}{{ today.strftime('%Y年%m月%d日') }} 周{{ '一二三四五六日'[today.weekday()] }}</span>
+        <button class="icon-button" id="refreshPage" title="刷新当前页" aria-label="刷新当前页">{{ icon('refresh') }}</button>
+        <div class="dropdown account">
+            <button class="account-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="账户菜单">
+                <span class="avatar">{{ user.user_name[:1] }}</span>
+                <span id="currentUserInfo">{{ user.user_name }}</span>{{ icon('down', 14) }}
+            </button>
+            <div class="dropdown-menu dropdown-menu-end shadow-sm">
+                <div class="dropdown-header">{{ user.user_id }} · {{ {'admin':'管理员','manager':'主管','operator':'操作员','viewer':'只读用户'}.get(user.role, user.role) }}</div>
+                <button class="dropdown-item" id="btnChangePwd">{{ icon('key', 16) }}修改密码</button>
+                <button class="dropdown-item" id="btnLogout">{{ icon('logout', 16) }}退出登录</button>
             </div>
         </div>
-    </div>
-</nav>
-
-<main class="container-fluid py-3 page-container">
-    {% block content %}{% endblock %}
-</main>
+    </header>
+    <main class="page-container">
+        {% if denied %}<div class="alert alert-warning" role="alert">当前账号没有访问该模块的权限。</div>{% endif %}
+        <div class="page-heading">
+            <h1>{{ self.title() }}</h1>
+            <div class="page-actions">
+                {% block actions %}{% endblock %}
+            </div>
+        </div>
+        {% block content %}{% endblock %}
+    </main>
+</div>
 
 <!-- Toast 通知容器 -->
 <div class="toast-container position-fixed top-0 end-0 p-3" id="toastContainer"></div>

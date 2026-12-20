@@ -1,12 +1,7 @@
 ﻿/**
  * 物料管理页前端逻辑。
  */
-document.body.dataset.permModule = "materials";
 
-let page = 1;
-let keyword = "";
-let sortField = "material_code";
-let sortOrder = "asc";
 let editingCode = null;
 let materialModal;
 
@@ -18,56 +13,29 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById("specRequired").hidden = !!editingCode;
     });
 
-    document.getElementById("btnSearch").addEventListener("click", () => {
-        keyword = document.getElementById("searchInput").value.trim();
-        loadMaterials(1);
-    });
-    document.getElementById("searchInput").addEventListener("keydown", e => {
-        if (e.key === "Enter") { keyword = e.target.value.trim(); loadMaterials(1); }
-    });
     document.getElementById("btnAdd").addEventListener("click", openAddModal);
-    document.getElementById("btnSaveMaterial").addEventListener("click", saveMaterial);
+    bindSave("btnSaveMaterial", saveMaterial);
 
-    document.querySelectorAll("th.sortable").forEach(th => {
-        th.addEventListener("click", () => {
-            const field = th.dataset.sort;
-            if (sortField === field) sortOrder = sortOrder === "asc" ? "desc" : "asc";
-            else { sortField = field; sortOrder = "asc"; }
-            loadMaterials(1);
-        });
-    });
-
-    loadMaterials(1);
+    bindRowActions(listBody, { openEditModal, deleteMaterial });
+    setupList(renderRows);
+    if (writable && urlState.get("new") === "1") openAddModal();
 });
 
-/** 加载物料列表。 */
-async function loadMaterials(p) {
-    page = p;
-    const res = await api.get(`/api/materials?page=${p}&q=${encodeURIComponent(keyword)}&sort=${sortField}&order=${sortOrder}`);
-    const tbody = document.getElementById("tableBody");
-    if (!res.success) { showToast(res.message, "danger"); return; }
-    const { items, total, pages } = res.data;
-    document.getElementById("totalInfo").textContent = `共 ${total} 条记录`;
-    if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-4">暂无数据</td></tr>';
-    } else {
-        tbody.innerHTML = items.map(m => `
-            <tr>
-                <td>${esc(m.material_code)}</td>
-                <td>${esc(m.material_name)}</td>
-                <td>${esc(m.spec_model)}</td>
-                <td>${esc(m.material_type)}</td>
-                <td>${esc(m.brand)}</td>
-                <td>${esc(m.storage_location)}</td>
-                <td>${esc(m.unit)}</td>
-                <td data-write-only>
-                    <button class="btn btn-sm btn-outline-primary" onclick='openEditModal(${JSON.stringify(m.material_code)})'>编辑</button>
-                    <button class="btn btn-sm btn-outline-danger" onclick='deleteMaterial(${JSON.stringify(m.material_code)})'>删除</button>
-                </td>
-            </tr>`).join("");
-    }
-    renderPagination("pagination", page, pages, loadMaterials);
-    applyPermissions();
+function renderRows(items) {
+    listBody.innerHTML = items.map(m => `
+        <tr>
+            <td>${esc(m.material_code)}</td>
+            <td>${esc(m.material_name)}</td>
+            <td>${esc(m.spec_model)}</td>
+            <td>${esc(m.material_type)}</td>
+            <td>${esc(m.brand)}</td>
+            <td>${esc(m.storage_location)}</td>
+            <td>${esc(m.unit)}</td>
+            <td data-write-only>
+                <button class="btn btn-sm btn-outline-primary" data-action="openEditModal" data-code="${esc(m.material_code)}">编辑</button>
+                <button class="btn btn-sm btn-outline-danger" data-action="deleteMaterial" data-code="${esc(m.material_code)}">删除</button>
+            </td>
+        </tr>`).join("");
 }
 
 /** 打开新增弹窗。 */
@@ -76,6 +44,7 @@ function openAddModal() {
     document.getElementById("materialModalTitle").textContent = "新增物料";
     document.getElementById("materialForm").reset();
     document.getElementById("fCode").disabled = false;
+    document.getElementById("fSafetyStock").disabled = false;
     materialModal.show();
 }
 
@@ -96,18 +65,9 @@ async function openEditModal(code) {
     document.getElementById("fUnit").value = m.unit || "";
     document.getElementById("fRemark").value = m.remark || "";
 
-    // 从库存表加载安全库存
-    try {
-        const invRes = await api.get("/api/inventory?q=" + encodeURIComponent(code));
-        if (invRes.success && invRes.data.items.length) {
-            const inv = invRes.data.items.find(i => i.material_code === code);
-            document.getElementById("fSafetyStock").value = inv ? (inv.safety_stock || "0") : "0";
-        } else {
-            document.getElementById("fSafetyStock").value = "0";
-        }
-    } catch (e) {
-        document.getElementById("fSafetyStock").value = "0";
-    }
+    const safety = document.getElementById("fSafetyStock");
+    safety.disabled = m.safety_stock == null;
+    safety.value = m.safety_stock ?? "";
 
     materialModal.show();
 }
@@ -122,7 +82,7 @@ async function saveMaterial() {
         brand: document.getElementById("fBrand").value.trim(),
         storage_location: document.getElementById("fLocation").value.trim(),
         unit: document.getElementById("fUnit").value.trim(),
-        safety_stock: document.getElementById("fSafetyStock").value.trim() || "0",
+        safety_stock: document.getElementById("fSafetyStock").disabled ? undefined : (document.getElementById("fSafetyStock").value.trim() || "0"),
         remark: document.getElementById("fRemark").value.trim(),
     };
     if (!data.material_code || !data.material_name) {
@@ -140,7 +100,7 @@ async function saveMaterial() {
     if (res.success) {
         showToast(res.message, "success");
         materialModal.hide();
-        loadMaterials(page);
+        loadPage(page);
     } else {
         showToast(res.message, "danger");
     }
@@ -150,6 +110,6 @@ async function saveMaterial() {
 async function deleteMaterial(code) {
     if (!await confirmAction(`确定要删除物料 ${code} 吗？存在库存或出入库记录时将无法删除。`)) return;
     const res = await api.del("/api/materials/" + encodeURIComponent(code));
-    if (res.success) { showToast(res.message, "success"); loadMaterials(page); }
+    if (res.success) { showToast(res.message, "success"); loadPage(page); }
     else showToast(res.message, "danger");
 }

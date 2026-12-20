@@ -19,7 +19,7 @@ const api = {
     async request(method, url, body) {
         const headers = { "Content-Type": "application/json" };
         // POST / PUT / DELETE 请求自动附带 CSRF Token
-        if (method !== "GET") {
+        if (method !== "GET" && !["/api/auth/login", "/api/auth/logout"].includes(url)) {
             const token = await fetchCsrfToken();
             if (token) headers["X-CSRF-Token"] = token;
         }
@@ -29,7 +29,12 @@ const api = {
             credentials: "same-origin",
         };
         if (body !== undefined) options.body = JSON.stringify(body);
-        const res = await fetch(url, options);
+        let res;
+        try {
+            res = await fetch(url, options);
+        } catch {
+            return { success: false, message: method === "GET" ? "连接失败，请刷新重试" : "网络中断，提交结果未知，请先刷新核对记录" };
+        }
         if (res.status === 401 && !url.includes("/api/auth/login")) {
             window.location.href = "/login";
             return { success: false, message: "未登录", data: null };
@@ -96,8 +101,8 @@ function renderPagination(containerId, page, pages, onPage) {
     pages = Math.max(1, pages);
     let html = `<li class="page-item ${page <= 1 ? "disabled" : ""}">
         <a class="page-link" href="javascript:void(0)" data-page="${page - 1}">上一页</a></li>`;
-    const maxBtns = 7;
-    let start = Math.max(1, page - 3);
+    const maxBtns = window.innerWidth < 576 ? 3 : 7;
+    let start = Math.max(1, page - Math.floor(maxBtns / 2));
     let end = Math.min(pages, start + maxBtns - 1);
     start = Math.max(1, end - maxBtns + 1);
     for (let i = start; i <= end; i++) {
@@ -115,60 +120,11 @@ function renderPagination(containerId, page, pages, onPage) {
     });
 }
 
-/** 当前登录用户信息（页面加载时填充）。 */
-let currentUser = null;
-
-async function loadCurrentUser() {
-    const res = await api.get("/api/auth/me");
-    if (res.success) {
-        currentUser = res.data;
-        applyPermissions();
-        const info = document.getElementById("currentUserInfo");
-        if (info) info.textContent = `${currentUser.user_name}（${currentUser.user_id} · ${currentUser.role}）`;
-    }
-    return currentUser;
-}
-
-/** 根据权限渲染导航与按钮。 */
-function applyPermissions() {
-    if (!currentUser) return;
-    const perms = currentUser.permissions || {};
-    // 导航菜单：无 read 权限隐藏对应菜单
-    document.querySelectorAll("#navMenu [data-page]").forEach(link => {
-        const page = link.dataset.page;
-        if (page !== "dashboard" && perms[page] === "hidden") link.style.display = "none";
-    });
-    // 按钮：非 write 隐藏写操作按钮
-    document.querySelectorAll("[data-write-only]").forEach(btn => {
-        const module = btn.closest("[data-perm-module]")?.dataset.permModule
-            || document.body.dataset.permModule || guessModuleFromPath();
-        if (perms[module] !== "write") btn.style.display = "none";
-    });
-    // 高亮当前页菜单
-    const path = window.location.pathname.replace("/", "") || "dashboard";
-    document.querySelectorAll("#navMenu .nav-link").forEach(link => {
-        if (link.dataset.page === path) link.classList.add("active");
-    });
-}
-
-function guessModuleFromPath() {
-    const path = window.location.pathname;
-    for (const m of ["users", "materials", "inbound", "outbound", "inventory", "bom"]) {
-        if (path.includes(m)) return m;
-    }
-    return "dashboard";
-}
-
-/** 判断当前用户对某模块是否有写权限。 */
-function canWrite(module) {
-    if (!currentUser) return false;
-    return (currentUser.permissions || {})[module] === "write";
-}
-
 /** 退出。 */
 async function doLogout() {
-    await api.post("/api/auth/logout");
-    window.location.href = "/login";
+    const res = await api.post("/api/auth/logout");
+    if (res.success) window.location.href = "/login";
+    else showToast(res.message, "danger");
 }
 
 /** 修改密码。 */
@@ -195,7 +151,29 @@ function bindChangePassword() {
 
 document.addEventListener("DOMContentLoaded", () => {
     if (document.getElementById("navMenu")) {
-        loadCurrentUser();
+        const toggle = document.getElementById("navToggle");
+        function setCompact(value) {
+            document.body.classList.toggle("compact", value);
+            toggle.setAttribute("aria-expanded", String(!value));
+        }
+        setCompact(localStorage.getItem("tianji_compact") === "1");
+        toggle.addEventListener("click", () => {
+            const compact = !document.body.classList.contains("compact");
+            setCompact(compact);
+            localStorage.setItem("tianji_compact", compact ? "1" : "0");
+        });
+        document.getElementById("refreshPage").addEventListener("click", () => location.reload());
+        document.addEventListener("keydown", event => {
+            if (event.isComposing || document.querySelector(".modal.show")) return;
+            const global = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
+            const local = event.key === "/" && !event.target.closest("input,textarea,select,[contenteditable]");
+            if (!global && !local) return;
+            const target = (local && document.getElementById("searchInput")) || document.getElementById("quickQuery");
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
+            target.select();
+        });
         bindChangePassword();
         const logoutBtn = document.getElementById("btnLogout");
         if (logoutBtn) logoutBtn.addEventListener("click", doLogout);
@@ -210,14 +188,42 @@ function bindMaterialSearch(inputId, dropdownId, hiddenId, onSelect) {
     const input = document.getElementById(inputId);
     const dropdown = document.getElementById(dropdownId);
     const hidden = hiddenId ? document.getElementById(hiddenId) : null;
-    let timer = null;
-    let revision = 0;
+    let timer, materials = [], active = -1, revision = 0;
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-controls", dropdownId);
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+    dropdown.setAttribute("role", "listbox");
 
     function closeDropdown() {
         clearTimeout(timer);
         revision++;
+        active = -1;
+        materials = [];
+        input.removeAttribute("aria-activedescendant");
+        input.setAttribute("aria-expanded", "false");
         dropdown.classList.remove("show");
         dropdown.replaceChildren();
+    }
+
+    function highlight(index) {
+        active = index;
+        Array.from(dropdown.children).forEach((el, i) => {
+            el.classList.toggle("active", i === index);
+            el.setAttribute("aria-selected", String(i === index));
+        });
+        const option = dropdown.children[index];
+        input.setAttribute("aria-activedescendant", option.id);
+        option.scrollIntoView({ block: "nearest" });
+    }
+
+    function select(index) {
+        const m = materials[index];
+        if (!m) return;
+        if (hidden) hidden.value = m.material_code;
+        input.value = [m.material_code, m.material_name, m.spec_model].filter(Boolean).join(" ");
+        closeDropdown();
+        onSelect(m);
     }
 
     function search() {
@@ -228,39 +234,45 @@ function bindMaterialSearch(inputId, dropdownId, hiddenId, onSelect) {
         timer = setTimeout(async () => {
             const res = await api.get("/api/materials/search?q=" + encodeURIComponent(q));
             if (current !== revision || input.value.trim() !== q) return;
-            const materials = res.success ? res.data : [];
-            if (!materials.length) {
-                dropdown.innerHTML = '<div class="list-group-item text-muted">无匹配物料</div>';
-                dropdown.classList.add("show");
-                return;
-            }
+            materials = res.success ? res.data : [];
             dropdown.innerHTML = materials.map((m, i) => `
-                <a class="list-group-item list-group-item-action" data-idx="${i}">
+                <div role="option" id="${dropdownId}-${i}" class="list-group-item list-group-item-action" data-idx="${i}">
                     <strong>${esc(m.material_code)}</strong> ${esc(m.material_name)}
-                    <div class="d-flex justify-content-between gap-2">
-                        <span class="text-break">规格型号 ${esc(m.spec_model || "-")}</span>
+                    <div class="d-flex justify-content-between gap-2 mt-1">
+                        <span class="text-break">${esc(m.spec_model || "未填规格")}</span>
                         <span class="text-muted text-nowrap">库存 ${fmtNum(m.stock_quantity)} ${esc(m.unit || "")}</span>
                     </div>
-                </a>`).join("");
+                </div>`).join("") || `<div class="list-group-item text-muted">${res.success ? "无匹配物料" : esc(res.message)}</div>`;
+            input.setAttribute("aria-expanded", "true");
             dropdown.classList.add("show");
-            dropdown.querySelectorAll("a").forEach(a => {
-                a.addEventListener("mousedown", (e) => {
-                    e.preventDefault();
-                    const m = materials[parseInt(a.dataset.idx, 10)];
-                    if (hidden) hidden.value = m.material_code;
-                    input.value = [m.material_code, m.material_name, m.spec_model].filter(Boolean).join(" ");
-                    closeDropdown();
-                    onSelect(m);
-                });
-            });
-        }, 250);
+            if (materials.length) highlight(0);
+        }, 200);
     }
-
-    input.addEventListener("input", () => {
+    dropdown.addEventListener("mousedown", event => event.preventDefault());
+    dropdown.addEventListener("click", event => {
+        const option = event.target.closest("[data-idx]");
+        if (option) select(Number(option.dataset.idx));
+    });
+    input.addEventListener("keydown", e => {
+        if (e.isComposing) return;
+        if (e.key === "Escape" && dropdown.classList.contains("show")) {
+            e.stopPropagation();
+            closeDropdown();
+        } else if (e.key === "Enter") {
+            e.preventDefault();
+            select(active);
+        } else if (materials.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+            e.preventDefault();
+            highlight((active + (e.key === "ArrowDown" ? 1 : -1) + materials.length) % materials.length);
+        }
+    });
+    input.addEventListener("input", e => {
         if (hidden) hidden.value = "";
         onSelect(null);
-        search();
+        if (!e.isComposing) search();
+        else closeDropdown();
     });
+    input.addEventListener("compositionend", search);
     input.addEventListener("blur", closeDropdown);
     input.addEventListener("focus", search);
 }

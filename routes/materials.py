@@ -2,9 +2,9 @@
 from flask import Blueprint, request
 
 from config import Config
-from models import db, Material
+from models import db, Material, Inventory, fmt_qty
 from services import material_service
-from services.auth_service import api_response, require_permission, log_operation
+from services.auth_service import api_response, require_permission, log_operation, has_permission
 
 materials_bp = Blueprint("materials", __name__)
 
@@ -52,10 +52,16 @@ def create_material():
 @require_permission("materials", "read")
 def get_material(material_code):
     """物料详情。"""
-    material = Material.query.get(material_code)
-    if not material:
+    row = (db.session.query(Material, Inventory.quantity, Inventory.safety_stock)
+           .outerjoin(Inventory).filter(Material.material_code == material_code).first())
+    if not row:
         return api_response(False, "物料不存在", status=404)
-    return api_response(True, "", material.to_dict())
+    material, qty, safety = row
+    item = material.to_dict()
+    item["stock_quantity"] = float(qty or 0)
+    if has_permission("inventory"):
+        item["safety_stock"] = fmt_qty(safety or 0)
+    return api_response(True, "", item)
 
 
 @materials_bp.put("/<material_code>")

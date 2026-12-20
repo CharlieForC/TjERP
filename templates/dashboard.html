@@ -1,127 +1,132 @@
 {% extends "base.html" %}
 {% block title %}仪表盘{% endblock %}
-{% block content %}
-<div class="row g-3 mb-3">
-    <div class="col-md-3">
-        <div class="card stat-card border-primary">
-            <div class="card-body">
-                <div class="stat-label text-primary">物料总数</div>
-                <div class="stat-value" id="statMaterials">-</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card stat-card border-success">
-            <div class="card-body">
-                <div class="stat-label text-success">库存总量</div>
-                <div class="stat-value" id="statStock">-</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card stat-card border-info">
-            <div class="card-body">
-                <div class="stat-label text-info">今日入库笔数</div>
-                <div class="stat-value" id="statInbound">-</div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="card stat-card border-warning">
-            <div class="card-body">
-                <div class="stat-label text-warning">今日出库笔数</div>
-                <div class="stat-value" id="statOutbound">-</div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div class="row g-3">
-    <div class="col-lg-7">
-        <div class="card h-100">
-            <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <strong>库存预警 TOP 10</strong>
-                <a href="/inventory?status=warning" class="btn btn-sm btn-outline-primary">查看全部</a>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>物料编码</th><th>名称</th><th>库存</th><th>安全库存</th><th>状态</th>
-                            </tr>
-                        </thead>
-                        <tbody id="warningTableBody">
-                            <tr><td colspan="5" class="text-center text-muted py-3">加载中...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-5">
-        <div class="card h-100">
-            <div class="card-header bg-white"><strong>今日动态</strong></div>
-            <div class="card-body p-0">
-                <ul class="list-group list-group-flush" id="recentList">
-                    <li class="list-group-item text-muted">加载中...</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-</div>
+{% block actions %}
+{% if has_perm("inbound","write") and has_perm("materials") %}
+<a class="btn btn-primary" href="/inbound?new=1">{{ icon('inbound') }}新增入库</a>
+{% endif %}
+{% if has_perm("outbound","write") and has_perm("materials") %}
+<a class="btn btn-outline-primary" href="/outbound?new=1">{{ icon('outbound') }}新增出库</a>
+{% endif %}
 {% endblock %}
-{% block scripts %}
-<script>
-document.addEventListener("DOMContentLoaded", async function () {
-    // 统计卡片
-    const statsRes = await api.get("/api/inventory/dashboard-stats");
-    if (statsRes.success) {
-        const d = statsRes.data;
-        document.getElementById("statMaterials").textContent = d.total_materials;
-        document.getElementById("statStock").textContent = fmtNum(d.total_stock);
-        document.getElementById("statInbound").textContent = d.today_inbound;
-        document.getElementById("statOutbound").textContent = d.today_outbound;
-    }
+{% block content %}
+{% set d = overview %}
+{% set stock = has_perm('inventory') %}
+{% set receipts = has_perm('inbound') %}
+{% set issues = has_perm('outbound') %}
+{% set ledger = receipts or issues %}
 
-    // 库存预警
-    const warnRes = await api.get("/api/inventory/warning?limit=10");
-    const tbody = document.getElementById("warningTableBody");
-    if (warnRes.success && warnRes.data.length) {
-        tbody.innerHTML = warnRes.data.map(w => `
-            <tr class="${w.status === 'out' ? 'table-danger' : 'table-warning'}">
-                <td>${esc(w.material_code)}</td>
-                <td>${esc(w.material_name)}</td>
-                <td>${fmtNum(w.quantity)}</td>
-                <td>${fmtNum(w.safety_stock)}</td>
-                <td>${statusBadge(w.status)}</td>
-            </tr>`).join("");
-    } else {
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">暂无预警物料</td></tr>';
-    }
-
-    // 今日动态：合并今日入出库记录
-    const [inRes, outRes] = await Promise.all([
-        api.get("/api/inbound?per_page=10"),
-        api.get("/api/outbound?per_page=10"),
-    ]);
-    const events = [];
-    const today = new Date().toISOString().slice(0, 10);
-    if (inRes.success) inRes.data.items.forEach(r => {
-        if (r.inbound_time.startsWith(today)) events.push({ time: r.inbound_time, text: `入库 ${r.material_code} ${esc(r.material_name)} +${r.quantity}（${esc(r.operator_name)}）`, cls: "text-success" });
-    });
-    if (outRes.success) outRes.data.items.forEach(r => {
-        if (r.outbound_time.startsWith(today)) events.push({ time: r.outbound_time, text: `出库 ${r.material_code} ${esc(r.material_name)} -${r.quantity}（${esc(r.operator_name)}）`, cls: "text-danger" });
-    });
-    events.sort((a, b) => b.time.localeCompare(a.time));
-    const list = document.getElementById("recentList");
-    if (events.length) {
-        list.innerHTML = events.slice(0, 10).map(e =>
-            `<li class="list-group-item small"><span class="${e.cls}">${e.text}</span><br><span class="text-muted">${e.time}</span></li>`
-        ).join("");
-    } else {
-        list.innerHTML = '<li class="list-group-item text-muted">今日暂无出入库动态</li>';
-    }
-});
-</script>
+{% macro metric(key, title, number, target, unit) %}
+<a class="card metric {{ key }}" href="/{{ target }}">
+    <span class="metric-icon">{{ icon(key, 21) }}</span>
+    <div><div class="metric-title">{{ title }}</div><strong>{{ number }}</strong><small>{{ unit }}</small></div>
+</a>
+{% endmacro %}
+<div class="metric-grid">
+    {% if d.total is defined %}{{ metric('materials', '物料总数', d.total, 'materials' if has_perm('materials') else 'inventory', '种') }}{% endif %}
+    {% if stock %}{{ metric('inventory', '库存总量', d.stock, 'inventory', '') }}{% endif %}
+    {% if receipts %}{{ metric('inbound', '今日入库', d.counts.inbound, 'inbound?range=today', '笔') }}{% endif %}
+    {% if issues %}{{ metric('outbound', '今日出库', d.counts.outbound, 'outbound?range=today', '笔') }}{% endif %}
+</div>
+{% if not stock and not ledger %}
+<div class="card p-4">{% if has_perm('materials') %}<a href="/materials">打开物料管理</a>{% endif %}
+{% if has_perm('bom') %}<a href="/bom">打开 BOM 管理</a>{% elif not has_perm('materials') %}当前账号无库存业务权限，请联系管理员。{% endif %}</div>
+{% endif %}
+<div class="dashboard-grid{% if not (stock and ledger) %} single{% endif %}">
+    {% if ledger %}
+    <section class="card">
+        <div class="panel-heading">
+            <h2>近 7 天出入库 <small>笔数</small></h2>
+            <div class="chart-legend">
+                {% if receipts %}<span class="dot receipt"></span>入库{% endif %}
+                {% if issues %}<span class="dot issue"></span>出库{% endif %}
+            </div>
+        </div>
+        {% set step = (d.peak + 3) // 4 %}
+        <div class="trend">
+            <div class="y-axis">{% for tick in range(4,-1,-1) %}<span>{{ tick * step }}</span>{% endfor %}</div>
+            <div class="plot">
+            {% for day, values in d.days.items() %}
+                <div class="bar-group">
+                    {% for key, label, cls in [('inbound','入库','receipt'), ('outbound','出库','issue')] %}
+                    {% if has_perm(key) %}
+                    <a href="/{{ key }}?start_date={{ day }}&end_date={{ day }}" class="bar-hit"
+                       title="{{ day }} {{ label }} {{ values[key] }} 笔" aria-label="{{ day }} {{ label }} {{ values[key] }} 笔">
+                        <span class="bar {{ cls }}" style="height:{{ 25 * values[key] / step }}%"></span>
+                    </a>
+                    {% endif %}
+                    {% endfor %}
+                    <span class="axis-label">{{ '今天' if loop.last else day[5:]|replace('-', '/') }}</span>
+                </div>
+            {% endfor %}
+            {% if d.peak == 1 and not d.days.values()|sum(attribute='inbound') and not d.days.values()|sum(attribute='outbound') %}
+            <span class="plot-empty">近 7 天暂无出入库记录</span>
+            {% endif %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+    {% if stock %}
+    <section class="card">
+        <div class="panel-heading"><h2>库存状态</h2><a href="/inventory">全部库存 {{ icon('next', 14) }}</a></div>
+        <div class="stock-chart">
+            {% set base = d.total or 1 %}
+            <a class="ring" href="/inventory?status=attention" style="--normal:{{ 100*d.normal/base }}%;--warn:{{ 100*(d.low+d.normal)/base }}%;{% if not d.total %}background:#e7edf2;{% endif %}">
+                <span><b>{{ d.low + d.out }}</b>需关注</span>
+            </a>
+            <div class="stock-key">
+                {% for key, label, count in [('normal','正常',d.normal), ('warning','库存预警',d.low), ('out','缺货',d.out)] %}
+                <a href="/inventory?status={{ key }}"><span class="dot {{ key }}"></span>{{ label }}<b>{{ count }}</b><span>种</span></a>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    <section class="card">
+        <div class="panel-heading">
+            <h2>库存预警 <span class="count-tag">{{ d.out+d.low }}</span></h2>
+            <a href="/inventory?status=attention">查看全部 {{ icon('next', 14) }}</a>
+        </div>
+        {% if d.alerts %}
+        <div class="table-responsive">
+            <table class="table table-hover alert-table mb-0">
+                <thead><tr><th>物料 / 编码</th><th>规格型号</th><th>现存量</th><th>安全库存</th><th>状态</th>
+                {% if has_perm("inbound","write") and has_perm("materials") %}<th>操作</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for w in d.alerts %}
+                    <tr>
+                        <td><a href="{{ url_for('inventory_page',q=w.material_code) }}">{{ w.material_name }}</a><small>{{ w.material_code }}</small></td>
+                        <td>{{ w.spec_model or '—' }}</td>
+                        <td><b>{{ w.quantity }}</b> {{ w.unit or '' }}</td>
+                        <td>{{ w.safety_stock }}</td>
+                        <td><span class="status-badge status-{{ w.status }}">{{ '缺货' if w.status == 'out' else '预警' }}</span></td>
+                        {% if has_perm("inbound","write") and has_perm("materials") %}<td><a href="{{ url_for('inbound_page',new=1,material=w.material_code) }}">入库</a></td>{% endif %}
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<div class="panel-empty">{{ icon('check', 26) }}{{ '当前库存均高于安全库存' if d.total else '暂无物料' }}
+            {% if not d.total and has_perm("materials","write") %}<a href="/materials?new=1">新增物料</a>{% endif %}
+        </div>{% endif %}
+    </section>
+    {% endif %}
+    {% if ledger %}
+    <section class="card">
+        <div class="panel-heading"><h2>今日动态</h2><small>最近 6 笔</small></div>
+        {% if d.activity %}
+        <div class="events">
+            {% for row in d.activity %}
+            {% set incoming = row.module == "inbound" %}
+            <a class="event {{ row.module }}" href="/{{ row.module }}?range=today&q={{ row.code|urlencode }}">
+                <span class="event-icon">{{ icon(row.module, 17) }}</span>
+                <span class="event-name">{{ row.name or row.code }} <small>{{ row.spec or row.code }}</small>
+                    <span>{{ row.time.strftime('%H:%M') }} · {{ row.operator or '—' }} · {{ '入库' if incoming else '出库' }}</span>
+                </span>
+                <strong>{{ '+' if incoming else '−' }}{{ row.quantity }}</strong>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}<div class="panel-empty">{{ icon('clock',26) }}今日暂无出入库记录</div>{% endif %}
+    </section>
+    {% endif %}
+</div>
 {% endblock %}

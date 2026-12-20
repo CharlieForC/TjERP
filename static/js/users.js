@@ -1,5 +1,4 @@
 /** 用户管理页前端逻辑。 */
-document.body.dataset.permModule = "users";
 
 const MODULES = [
     ["users", "用户管理"], ["materials", "物料管理"], ["inbound", "入库管理"],
@@ -13,8 +12,6 @@ const ROLE_TEMPLATES = {
     viewer: { users: "read", materials: "read", inbound: "read", outbound: "read", inventory: "read", bom: "read" },
 };
 
-let page = 1;
-let keyword = "";
 let editingUserId = null;
 let userModal, resetPwdModal;
 
@@ -22,50 +19,33 @@ document.addEventListener("DOMContentLoaded", () => {
     userModal = new bootstrap.Modal(document.getElementById("userModal"));
     resetPwdModal = new bootstrap.Modal(document.getElementById("resetPwdModal"));
 
-    document.getElementById("btnSearch").addEventListener("click", () => {
-        keyword = document.getElementById("searchInput").value.trim();
-        loadUsers(1);
-    });
-    document.getElementById("searchInput").addEventListener("keydown", e => {
-        if (e.key === "Enter") { keyword = e.target.value.trim(); loadUsers(1); }
-    });
     document.getElementById("btnAdd").addEventListener("click", openAddModal);
-    document.getElementById("btnSaveUser").addEventListener("click", saveUser);
+    bindSave("btnSaveUser", saveUser);
     document.getElementById("fRole").addEventListener("change", e => applyRoleTemplate(e.target.value));
-    document.getElementById("btnConfirmReset").addEventListener("click", doResetPassword);
+    bindSave("btnConfirmReset", doResetPassword);
 
-    loadUsers(1);
+    bindRowActions(listBody, { openEditModal, openResetPwd,
+        toggleActive: (id, button) => toggleActive(id, button.dataset.active === "true") });
+    setupList(renderRows);
 });
 
-/** 加载用户列表。 */
-async function loadUsers(p) {
-    page = p;
-    const res = await api.get(`/api/users?page=${p}&q=${encodeURIComponent(keyword)}`);
-    const tbody = document.getElementById("tableBody");
-    if (!res.success) { showToast(res.message, "danger"); return; }
-    const { items, total, pages } = res.data;
-    document.getElementById("totalInfo").textContent = `共 ${total} 条记录`;
-    if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">暂无数据</td></tr>';
-    } else {
-        tbody.innerHTML = items.map(u => `
-            <tr>
-                <td>${esc(u.user_id)}</td>
-                <td>${esc(u.user_name)}</td>
-                <td><span class="badge bg-secondary">${esc(u.role)}</span></td>
-                <td class="small">${permSummary(u.permissions)}</td>
-                <td>${u.is_active ? '<span class="badge bg-success">启用</span>' : '<span class="badge bg-danger">已注销</span>'}</td>
-                <td class="small">${esc(u.created_at)}</td>
-                <td data-write-only>
-                    <button class="btn btn-sm btn-outline-primary" onclick="openEditModal('${esc(u.user_id)}')">编辑</button>
-                    <button class="btn btn-sm btn-outline-warning" onclick="openResetPwd('${esc(u.user_id)}')">重置密码</button>
-                    <button class="btn btn-sm btn-outline-${u.is_active ? "danger" : "success"}"
-                        onclick="toggleActive('${esc(u.user_id)}', ${u.is_active})">${u.is_active ? "注销" : "启用"}</button>
-                </td>
-            </tr>`).join("");
-    }
-    renderPagination("pagination", page, pages, loadUsers);
-    applyPermissions();
+function renderRows(items) {
+    listBody.innerHTML = items.map(u => `
+        <tr>
+            <td>${esc(u.user_id)}</td>
+            <td>${esc(u.user_name)}</td>
+            <td>${esc(u.department || "—")}<small>${esc(u.position)}</small></td>
+            <td><span class="badge bg-secondary">${esc(({admin:"管理员", manager:"主管", operator:"操作员", viewer:"只读用户"})[u.role] || u.role)}</span></td>
+            <td class="small perm-summary">${permSummary(u.permissions)}</td>
+            <td>${u.is_active ? '<span class="badge bg-success">启用</span>' : '<span class="badge bg-danger">已注销</span>'}</td>
+            <td class="small">${esc(u.created_at)}</td>
+            <td data-write-only>
+                <button class="btn btn-sm btn-outline-primary" data-action="openEditModal" data-code="${esc(u.user_id)}">编辑</button>
+                <button class="btn btn-sm btn-outline-warning" data-action="openResetPwd" data-code="${esc(u.user_id)}">重置密码</button>
+                <button class="btn btn-sm btn-outline-${u.is_active ? "danger" : "success"}"
+                    data-action="toggleActive" data-code="${esc(u.user_id)}" data-active="${u.is_active}">${u.is_active ? "注销" : "启用"}</button>
+            </td>
+        </tr>`).join("");
 }
 
 /** 权限概要文本。 */
@@ -73,7 +53,7 @@ function permSummary(perms) {
     return MODULES.map(([key, label]) => {
         const v = (perms || {})[key] || "hidden";
         const cls = v === "write" ? "text-success" : v === "read" ? "text-primary" : "text-muted";
-        return `<span class="${cls}" title="${label}">${label.slice(0, 2)}:${v === "write" ? "写" : v === "read" ? "读" : "隐"}</span>`;
+        return `<span class="${cls}" title="${label}">${key === "bom" ? "BOM" : label.slice(0, 2)}:${v === "write" ? "写" : v === "read" ? "读" : "隐"}</span>`;
     }).join(" ");
 }
 
@@ -102,7 +82,8 @@ async function openEditModal(userId) {
     document.getElementById("fRole").value = u.role;
 
     document.getElementById("fDepartment").value = u.department || "";
-    document.getElementById("fPosition").value = u.position || "";    document.getElementById("fPassword").value = "";
+    document.getElementById("fPosition").value = u.position || "";
+    document.getElementById("fPassword").value = "";
     document.getElementById("pwdRequired").style.display = "none";
     document.getElementById("pwdHint").style.display = "";
     renderPermTable(u.permissions);
@@ -160,7 +141,7 @@ async function saveUser() {
     if (res.success) {
         showToast(res.message, "success");
         userModal.hide();
-        loadUsers(page);
+        loadPage(page);
     } else {
         showToast(res.message, "danger");
     }
@@ -188,6 +169,6 @@ async function toggleActive(userId, isActive) {
     const action = isActive ? "注销" : "启用";
     if (!await confirmAction(`确定要${action}用户 ${userId} 吗？`)) return;
     const res = await api.post(`/api/users/${encodeURIComponent(userId)}/toggle-active`);
-    if (res.success) { showToast(res.message, "success"); loadUsers(page); }
+    if (res.success) { showToast(res.message, "success"); loadPage(page); }
     else showToast(res.message, "danger");
 }

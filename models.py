@@ -234,15 +234,19 @@ class BOMDetail(db.Model):
     is_sub_bom = db.Column(db.Boolean, default=False)             # 是否为子BOM
     remark = db.Column(db.Text)
 
-    def to_dict(self):
-        """序列化 BOM 明细行。"""
-        material = Material.query.get(self.material_code)
-        sub_bom = BOMHeader.query.get(self.material_code) if self.is_sub_bom else None
+    def to_dict(self, references=None):
+        """可使用已联查的物料与子 BOM 名称，避免每一行额外查询。"""
+        if references is None:
+            material = db.session.get(Material, self.material_code)
+            child = db.session.get(BOMHeader, self.material_code) if self.is_sub_bom else None
+            child_name = child.bom_name if child else ""
+        else:
+            material, child_name = references
         return {
             "id": self.id,
             "bom_no": self.bom_no,
             "material_code": self.material_code,
-            "material_name": (material.material_name if material else (sub_bom.bom_name if sub_bom else "")),
+            "material_name": material.material_name if material else (child_name or ""),
             "spec_model": material.spec_model if material else "",
             "unit": material.unit if material else "",
             "position_no": self.position_no,

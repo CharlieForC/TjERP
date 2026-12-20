@@ -2,7 +2,7 @@
 from flask import Blueprint, request, session
 
 from config import Config
-from models import db, BOMHeader
+from models import db
 from services import bom_service
 from services.auth_service import api_response, require_permission, log_operation
 
@@ -31,19 +31,10 @@ def parse_paste():
     """解析 Excel 粘贴文本，返回预览行与错误（不落库）。"""
     data = request.get_json(silent=True) or {}
     rows, errors = bom_service.parse_paste_text(data.get("text", ""))
-    # 标记每行的类型与存在性，供前端预览
-    from models import Material
+    types = bom_service.reference_types(rows)
     for row in rows:
-        code = row["material_code"]
-        if Material.query.get(code):
-            row["row_type"] = "material"
-            row["is_sub_bom"] = False
-        elif BOMHeader.query.get(code):
-            row["row_type"] = "bom"
-            row["is_sub_bom"] = True
-        else:
-            row["row_type"] = "unknown"
-            row["is_sub_bom"] = False
+        row["row_type"] = types.get(row["material_code"], "unknown")
+        row["is_sub_bom"] = row["row_type"] == "bom"
     return api_response(True, "", {"rows": rows, "errors": errors})
 
 

@@ -5,7 +5,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta
 
-from flask import jsonify, request, session
+from flask import g, jsonify, request, session
 
 from models import db, User, OperationLog
 
@@ -141,7 +141,14 @@ def current_user():
     user_id = session.get("user_id")
     if not user_id:
         return None
-    return User.query.get(user_id)
+    # 仅在同一请求中复用，下一次请求重新读取权限。
+    if "erp_user" not in g or g.erp_user.user_id != user_id:
+        user = db.session.get(User, user_id)
+        if not user or not user.is_active:
+            session.clear()
+            return None
+        g.erp_user = user
+    return g.erp_user
 
 
 def _get_db_permissions():

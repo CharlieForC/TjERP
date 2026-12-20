@@ -2,10 +2,7 @@
  * BOM 管理页前端逻辑。
  * 支持：Excel 粘贴解析、手动添加/删除行、BOM 详情树展开、变更记录、物料反查。
  */
-document.body.dataset.permModule = "bom";
 
-let page = 1;
-let keyword = "";
 let editingBomNo = null;
 let detailRows = [];          // [{material_code, position_no, quantity, install_method, remark, is_sub_bom}]
 let bomModal, bomDetailModal;
@@ -15,15 +12,8 @@ document.addEventListener("DOMContentLoaded", () => {
     bomModal = new bootstrap.Modal(document.getElementById("bomModal"));
     bomDetailModal = new bootstrap.Modal(document.getElementById("bomDetailModal"));
 
-    document.getElementById("btnSearch").addEventListener("click", () => {
-        keyword = document.getElementById("searchInput").value.trim();
-        loadBoms(1);
-    });
-    document.getElementById("searchInput").addEventListener("keydown", e => {
-        if (e.key === "Enter") { keyword = e.target.value.trim(); loadBoms(1); }
-    });
     document.getElementById("btnAdd").addEventListener("click", openAddModal);
-    document.getElementById("btnSaveBom").addEventListener("click", saveBom);
+    bindSave("btnSaveBom", saveBom);
     document.getElementById("btnParsePaste").addEventListener("click", parsePaste);
     document.getElementById("btnClearRows").addEventListener("click", clearDetailRows);
     document.getElementById("btnAddRow").addEventListener("click", () => addManualRow());
@@ -41,39 +31,26 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     document.getElementById("btnReverseSearch").addEventListener("click", reverseSearch);
 
-    loadBoms(1);
+    bindRowActions(byId("reverseResultBody"), { openDetailModal });
+    bindRowActions(listBody, { openDetailModal, openEditModal, deleteBom });
+    setupList(renderRows);
 });
 
-// ======================== 列表 ========================
-
-/** 加载 BOM 列表。 */
-async function loadBoms(p) {
-    page = p;
-    const res = await api.get(`/api/bom?page=${p}&q=${encodeURIComponent(keyword)}`);
-    const tbody = document.getElementById("tableBody");
-    if (!res.success) { showToast(res.message, "danger"); return; }
-    const { items, total, pages } = res.data;
-    document.getElementById("totalInfo").textContent = `共 ${total} 条记录`;
-    if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">暂无数据</td></tr>';
-    } else {
-        tbody.innerHTML = items.map(b => `
-            <tr>
-                <td>${esc(b.bom_no)}</td>
-                <td>${esc(b.bom_name)}</td>
-                <td>${esc(b.version)}</td>
-                <td><span class="badge bg-${b.status === 'approved' ? 'success' : b.status === 'obsolete' ? 'secondary' : 'warning'}">${esc(b.status)}</span></td>
-                <td>${esc(b.creator_name)}</td>
-                <td class="small">${esc(b.created_at)}</td>
-                <td data-write-only>
-                    <button class="btn btn-sm btn-outline-info" onclick="openDetailModal('${esc(b.bom_no)}')">详情</button>
-                    <button class="btn btn-sm btn-outline-primary" onclick="openEditModal('${esc(b.bom_no)}')">编辑</button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="deleteBom('${esc(b.bom_no)}')">删除</button>
-                </td>
-            </tr>`).join("");
-    }
-    renderPagination("pagination", page, pages, loadBoms);
-    applyPermissions();
+function renderRows(items) {
+    listBody.innerHTML = items.map(b => `
+        <tr>
+            <td>${esc(b.bom_no)}</td>
+            <td>${esc(b.bom_name)}</td>
+            <td>${esc(b.version)}</td>
+            <td><span class="badge bg-${b.status === 'approved' ? 'success' : b.status === 'obsolete' ? 'secondary' : 'warning'}">${esc(({draft:"草稿",approved:"已批准",obsolete:"已废弃"})[b.status] || b.status)}</span></td>
+            <td>${esc(b.creator_name)}</td>
+            <td class="small">${esc(b.created_at)}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-info" data-action="openDetailModal" data-code="${esc(b.bom_no)}">详情</button>
+                <button data-write-only class="btn btn-sm btn-outline-primary" data-action="openEditModal" data-code="${esc(b.bom_no)}">编辑</button>
+                <button data-write-only class="btn btn-sm btn-outline-danger" data-action="deleteBom" data-code="${esc(b.bom_no)}">删除</button>
+            </td>
+        </tr>`).join("");
 }
 
 // ======================== 新增/编辑弹窗 ========================
@@ -145,32 +122,16 @@ function renderDetailTable() {
             <td><button class="btn btn-sm btn-outline-danger" onclick="removeDetailRow(${idx})">×</button></td>
         </tr>`).join("");
 
-    // 绑定输入事件，实时更新 detailRows
-    tbody.querySelectorAll("input, select").forEach(el => {
-        el.addEventListener("input", syncDetailRowFromTable);
-        el.addEventListener("change", syncDetailRowFromTable);
-    });
 }
 
-/** 从表单控件同步回 detailRows。 */
-function syncDetailRowFromTable() {
-    const tbody = document.getElementById("detailTableBody");
-    tbody.querySelectorAll("tr").forEach((tr, idx) => {
-        if (idx >= detailRows.length) return;
-        const row = detailRows[idx];
-        const inputs = tr.querySelectorAll("[data-field]");
-        inputs.forEach(el => {
-            const field = el.dataset.field;
-            if (field === "quantity") {
-                row[field] = parseFloat(el.value) || 0;
-            } else if (field === "is_sub_bom") {
-                row[field] = el.value === "1";
-            } else {
-                row[field] = el.value;
-            }
-        });
-    });
-}
+// 编辑时仅同步发生变化的字段，避免对整张 BOM 反复扫描。
+byId("detailTableBody").addEventListener("input", event => {
+    const input = event.target;
+    const { idx, field } = input.dataset;
+    if (!field || !detailRows[idx]) return;
+    detailRows[idx][field] = field === "quantity" ? (input.valueAsNumber || 0)
+        : field === "is_sub_bom" ? input.value === "1" : input.value;
+});
 
 /** 手动添加一行。 */
 function addManualRow(code = "") {
@@ -246,9 +207,6 @@ async function parsePaste() {
 
 /** 保存 BOM。 */
 async function saveBom() {
-    // 先同步表单数据
-    syncDetailRowFromTable();
-
     const data = {
         bom_no: document.getElementById("fBomNo").value.trim(),
         bom_name: document.getElementById("fBomName").value.trim(),
@@ -279,7 +237,7 @@ async function saveBom() {
     if (res.success) {
         showToast(res.message, "success");
         bomModal.hide();
-        loadBoms(page);
+        loadPage(page);
     } else {
         if (res.data && res.data.errors) {
             document.getElementById("detailErrors").innerHTML = res.data.errors.map(e => `<div>${esc(e.reason)}</div>`).join("");
@@ -293,7 +251,7 @@ async function saveBom() {
 async function deleteBom(bomNo) {
     if (!await confirmAction(`确定要删除 BOM ${bomNo} 吗？`)) return;
     const res = await api.del(`/api/bom/${encodeURIComponent(bomNo)}`);
-    if (res.success) { showToast(res.message, "success"); loadBoms(page); }
+    if (res.success) { showToast(res.message, "success"); loadPage(page); }
     else showToast(res.message, "danger");
 }
 
@@ -304,7 +262,7 @@ async function openDetailModal(bomNo) {
     selectedBomNo = bomNo;
     document.getElementById("detailBomNo").textContent = bomNo;
     document.getElementById("detailInfo").innerHTML = '<span class="text-muted">加载中...</span>';
-    document.getElementById("bomTreeBody").innerHTML = '<tr><td colspan="7" class="text-muted text-center py-4">加载中...</td></tr>';
+    document.getElementById("bomTreeBody").innerHTML = '<tr><td colspan="8" class="text-muted text-center py-4">加载中...</td></tr>';
     document.getElementById("logTableBody").innerHTML = '<tr><td colspan="4" class="text-muted text-center py-4">加载中...</td></tr>';
 
     // 切换到明细 Tab
@@ -315,154 +273,64 @@ async function openDetailModal(bomNo) {
     // 加载详情与明细
     const res = await api.get(`/api/bom/${encodeURIComponent(bomNo)}`);
     if (!res.success) { showToast(res.message, "danger"); return; }
+    if (selectedBomNo !== bomNo) return;
     const b = res.data;
     document.getElementById("detailInfo").innerHTML = `
         <div class="col-md-3"><strong>编号：</strong>${esc(b.bom_no)}</div>
         <div class="col-md-3"><strong>名称：</strong>${esc(b.bom_name)}</div>
         <div class="col-md-3"><strong>版本：</strong>${esc(b.version)}</div>
-        <div class="col-md-3"><strong>状态：</strong>${esc(b.status)}</div>
+        <div class="col-md-3"><strong>状态：</strong>${esc(({draft:"草稿",approved:"已批准",obsolete:"已废弃"})[b.status] || b.status)}</div>
     `;
 
-    renderBomTreeTable(b.details || []);
+    byId("bomTreeBody").innerHTML = treeRows(b.details || [], 0);
 }
 
-/** 渲染 BOM 树形表格（支持子 BOM 展开）。 */
-function renderBomTreeTable(details) {
-    const tbody = document.getElementById("bomTreeBody");
-    if (!details.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center py-4">暂无明细</td></tr>';
+/** 每次只加载展开的一级；所有层级共用同一个事件处理器。 */
+function treeRows(details, depth) {
+    if (!details.length) return '<tr><td colspan="8" class="text-muted text-center py-4">暂无明细</td></tr>';
+    return details.map(d => `
+        <tr data-depth="${depth}" class="bom-tree-row ${d.is_sub_bom ? 'sub-bom-row' : ''}">
+            <td style="padding-left:${12 + depth * 20}px">
+                ${d.is_sub_bom ? `<button type="button" class="btn btn-sm btn-outline-primary"
+                    data-child="${esc(d.material_code)}" aria-expanded="false">▸ ${esc(d.material_code)}</button>`
+                    : esc(d.material_code)}
+            </td>
+            <td>${esc(d.material_name)}</td>
+            <td>${esc(d.spec_model || "—")}</td>
+            <td>${esc(d.position_no)}</td>
+            <td>${fmtNum(d.quantity)}</td>
+            <td>${esc(d.unit)}</td>
+            <td>${esc(d.install_method)}</td>
+            <td>${esc(d.remark)}</td>
+        </tr>`).join("");
+}
+
+byId("bomTreeBody").addEventListener("click", async event => {
+    const row = event.target.closest(".sub-bom-row");
+    const button = row?.querySelector("[data-child]");
+    if (!button || button.disabled) return;
+    const depth = Number(row.dataset.depth);
+    const code = button.dataset.child;
+    if (button.getAttribute("aria-expanded") === "true") {
+        while (row.nextElementSibling && Number(row.nextElementSibling.dataset.depth) > depth) {
+            row.nextElementSibling.remove();
+        }
+        button.textContent = "▸ " + code;
+        button.setAttribute("aria-expanded", "false");
         return;
     }
-    tbody.innerHTML = details.map((d, idx) => {
-        const hasChildren = d.is_sub_bom;
-        const rowId = `bom-row-${idx}`;
-        return `
-            <tr id="${rowId}" class="bom-tree-row ${hasChildren ? 'sub-bom-row' : ''}" ${hasChildren ? `data-sub-bom="${esc(d.material_code)}" data-row-id="${rowId}"` : ''}>
-                <td>
-                    ${hasChildren ? `<span class="bom-expand-icon" id="expand-${rowId}">▶</span> ` : ''}
-                    ${esc(d.material_code)}
-                </td>
-                <td>${esc(d.material_name)}</td>
-                <td>${esc(d.position_no)}</td>
-                <td>${fmtNum(d.quantity)}</td>
-                <td>${esc(d.unit)}</td>
-                <td>${esc(d.install_method)}</td>
-                <td class="small">${esc(d.remark)}</td>
-            </tr>`;
-    }).join("");
-
-    // 绑定子 BOM 点击展开
-    tbody.querySelectorAll("tr.sub-bom-row").forEach(tr => {
-        tr.addEventListener("click", async function (e) {
-            const subBomNo = this.dataset.subBom;
-            const rowId = this.dataset.rowId;
-            const icon = document.getElementById(`expand-${rowId}`);
-            if (!icon) return;
-
-            // 如果已展开则折叠
-            if (icon.classList.contains("expanded")) {
-                collapseSubBom(rowId);
-                return;
-            }
-
-            // 展开
-            icon.classList.add("expanded");
-            icon.textContent = "▼";
-
-            const res = await api.get(`/api/bom/${encodeURIComponent(subBomNo)}`);
-            if (!res.success || !res.data.details) {
-                showToast("加载子 BOM 失败", "danger");
-                return;
-            }
-
-            const childRows = res.data.details.map((d, cIdx) => {
-                const childRowId = `${rowId}-c${cIdx}`;
-                const hasSub = d.is_sub_bom;
-                return `
-                    <tr id="${childRowId}" class="bom-tree-row child-row ${hasSub ? 'sub-bom-row' : ''}"
-                        ${hasSub ? `data-sub-bom="${esc(d.material_code)}" data-row-id="${childRowId}"` : ''}
-                        style="display: table-row;">
-                        <td>
-                            ${hasSub ? `<span class="bom-expand-icon" id="expand-${childRowId}">▶</span> ` : ''}
-                            ${esc(d.material_code)}
-                        </td>
-                        <td>${esc(d.material_name)}</td>
-                        <td>${esc(d.position_no)}</td>
-                        <td>${fmtNum(d.quantity)}</td>
-                        <td>${esc(d.unit)}</td>
-                        <td>${esc(d.install_method)}</td>
-                        <td class="small">${esc(d.remark)}</td>
-                    </tr>`;
-            }).join("");
-
-            this.insertAdjacentHTML("afterend", childRows);
-
-            // 重新绑定新加入的子 BOM 行
-            const nextEl = this.nextElementSibling;
-            if (nextEl) bindSubBomClick(nextEl);
-        });
-    });
-}
-
-/** 折叠子 BOM。 */
-function collapseSubBom(rowId) {
-    const icon = document.getElementById(`expand-${rowId}`);
-    if (icon) { icon.classList.remove("expanded"); icon.textContent = "▶"; }
-    const startRow = document.getElementById(rowId);
-    if (!startRow) return;
-    let next = startRow.nextElementSibling;
-    while (next && next.id && next.id.startsWith(rowId + "-")) {
-        const toRemove = next;
-        next = next.nextElementSibling;
-        toRemove.remove();
+    button.disabled = true;
+    const res = await api.get("/api/bom/" + encodeURIComponent(code));
+    button.disabled = false;
+    if (!row.isConnected) return;
+    if (!res.success || !res.data.details.length) {
+        showToast(res.message || "该子 BOM 暂无明细", "warning");
+        return;
     }
-}
-
-/** 递归绑定子 BOM 点击。 */
-function bindSubBomClick(el) {
-    if (el && el.classList.contains("sub-bom-row")) {
-        el.addEventListener("click", async function (e) {
-            // 触发原绑定逻辑
-            const subBomNo = this.dataset.subBom;
-            const rowId = this.dataset.rowId;
-            const icon = document.getElementById(`expand-${rowId}`);
-            if (!icon || !subBomNo) return;
-
-            if (icon.classList.contains("expanded")) {
-                collapseSubBom(rowId);
-                return;
-            }
-            icon.classList.add("expanded");
-            icon.textContent = "▼";
-
-            const res = await api.get(`/api/bom/${encodeURIComponent(subBomNo)}`);
-            if (!res.success || !res.data.details) { showToast("加载子 BOM 失败", "danger"); return; }
-
-            const childRows = res.data.details.map((d, cIdx) => {
-                const childRowId = `${rowId}-c${cIdx}`;
-                const hasSub = d.is_sub_bom;
-                return `
-                    <tr id="${childRowId}" class="bom-tree-row child-row ${hasSub ? 'sub-bom-row' : ''}"
-                        ${hasSub ? `data-sub-bom="${esc(d.material_code)}" data-row-id="${childRowId}"` : ''}>
-                        <td>
-                            ${hasSub ? `<span class="bom-expand-icon" id="expand-${childRowId}">▶</span> ` : ''}
-                            ${esc(d.material_code)}
-                        </td>
-                        <td>${esc(d.material_name)}</td>
-                        <td>${esc(d.position_no)}</td>
-                        <td>${fmtNum(d.quantity)}</td>
-                        <td>${esc(d.unit)}</td>
-                        <td>${esc(d.install_method)}</td>
-                        <td class="small">${esc(d.remark)}</td>
-                    </tr>`;
-            }).join("");
-
-            this.insertAdjacentHTML("afterend", childRows);
-            const nextEl = this.nextElementSibling;
-            if (nextEl) bindSubBomClick(nextEl);
-        });
-    }
-}
+    row.insertAdjacentHTML("afterend", treeRows(res.data.details, depth + 1));
+    button.textContent = "▾ " + code;
+    button.setAttribute("aria-expanded", "true");
+});
 
 // ======================== 变更记录 Tab ========================
 
@@ -517,7 +385,7 @@ async function reverseSearch() {
             <tr>
                 <td>${esc(r.material_code)} ${esc(r.material_name)}</td>
                 <td>${esc(r.spec_model || "-")}</td>
-                <td><a href="javascript:void(0)" onclick="openDetailModal('${esc(r.bom_no)}')">${esc(r.bom_no)}</a></td>
+                <td><button class="btn btn-sm btn-outline-primary" data-action="openDetailModal" data-code="${esc(r.bom_no)}">${esc(r.bom_no)}</button></td>
                 <td>${esc(r.bom_name)}</td>
                 <td>${esc(r.version)}</td>
                 <td>${esc(r.position_no)}</td>

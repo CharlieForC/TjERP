@@ -72,13 +72,24 @@ def parse_paste_text(text):
     return rows, errors
 
 
-def validate_details(bom_no, rows):
-    """校验明细行：物料/BOM 存在性 + 循环引用检测。返回 (validated, errors)。
+def reference_types(rows):
+    """按批确认物料和子 BOM，兼容旧版 SQLite 的参数数量限制。"""
+    codes = list({row["material_code"] for row in rows})
+    types = {}
+    for offset in range(0, len(codes), 500):
+        batch = codes[offset:offset + 500]
+        for code, in db.session.query(BOMHeader.bom_no).filter(BOMHeader.bom_no.in_(batch)):
+            types[code] = "bom"
+        for code, in db.session.query(Material.material_code).filter(Material.material_code.in_(batch)):
+            types[code] = "material"
+    return types
 
-    validated 中每行附带 is_sub_bom 标记。
-    """
+
+def validate_details(bom_no, rows):
+    """校验明细的存在性、重复和循环引用。"""
     validated, errors = [], []
     seen = set()
+    types = reference_types(rows)
     for row in rows:
         code = row["material_code"]
         if code in seen:
@@ -90,12 +101,8 @@ def validate_details(bom_no, rows):
             errors.append({"line": row["line"], "content": code, "reason": "BOM 不能引用自身"})
             continue
 
-        is_sub_bom = False
-        if Material.query.get(code):
-            is_sub_bom = False
-        elif BOMHeader.query.get(code):
-            is_sub_bom = True
-        else:
+        is_sub_bom = types.get(code) == "bom"
+        if code not in types:
             errors.append({"line": row["line"], "content": code, "reason": f"编码 {code} 不存在（既非物料也非BOM）"})
             continue
 
@@ -181,7 +188,7 @@ def update_bom(bom_no, data, operator_id):
         return None, errors
 
     try:
-        old_details = [d.to_dict() for d in BOMDetail.query.filter_by(bom_no=bom_no).all()]
+        old_details = _detail_items(bom_no)
         BOMDetail.query.filter_by(bom_no=bom_no).delete()
         bom.bom_name = bom_name
         bom.version = sanitize(data.get("version"), 10) or bom.version
@@ -244,16 +251,23 @@ def _add_change_log(bom_no, change_type, operator_id, detail):
     ))
 
 
+def _detail_items(bom_no):
+    rows = (db.session.query(BOMDetail, Material, BOMHeader.bom_name)
+            .select_from(BOMDetail)
+            .outerjoin(Material, Material.material_code == BOMDetail.material_code)
+            .outerjoin(BOMHeader, (BOMDetail.is_sub_bom.is_(True)) &
+                       (BOMHeader.bom_no == BOMDetail.material_code))
+            .filter(BOMDetail.bom_no == bom_no).order_by(BOMDetail.id))
+    return [detail.to_dict((material, child_name)) for detail, material, child_name in rows]
+
+
 def get_bom_detail(bom_no):
     """BOM 详情（主表 + 一层明细）。子BOM 行由前端按需异步展开。"""
     bom = BOMHeader.query.get(bom_no)
     if not bom:
         return None
     data = bom.to_dict()
-    data["details"] = [
-        d.to_dict()
-        for d in BOMDetail.query.filter_by(bom_no=bom_no).order_by(BOMDetail.id.asc()).all()
-    ]
+    data["details"] = _detail_items(bom_no)
     return data
 
 
@@ -281,12 +295,11 @@ def _expand_node(bom_no, depth, max_depth, path):
         node["truncated"] = True
         return node
     path = path | {bom_no}
-    for detail in BOMDetail.query.filter_by(bom_no=bom_no).order_by(BOMDetail.id.asc()).all():
-        child = detail.to_dict()
-        if detail.is_sub_bom:
-            child["children"] = _expand_node(detail.material_code, depth + 1, max_depth, path)["children"]
-            child["bom_name"] = (BOMHeader.query.get(detail.material_code).bom_name
-                                 if BOMHeader.query.get(detail.material_code) else "")
+    for child in _detail_items(bom_no):
+        if child["is_sub_bom"]:
+            sub = _expand_node(child["material_code"], depth + 1, max_depth, path)
+            child["children"] = sub["children"]
+            child["bom_name"] = sub["bom_name"]
         node["children"].append(child)
     return node
 

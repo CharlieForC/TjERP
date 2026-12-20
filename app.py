@@ -1,14 +1,13 @@
 ﻿"""TjERP 应用主入口。"""
 import os
 import secrets
-import time
-from functools import wraps
+from datetime import date
 
 from flask import Flask, redirect, render_template, request, session, url_for, jsonify
 
 from config import Config
 from models import db
-from services.auth_service import has_permission, rate_limit_check, csrf_token_valid
+from services.auth_service import current_user, has_permission, csrf_token_valid
 
 # 启动时校验关键配置
 Config.validate()
@@ -62,8 +61,12 @@ def create_app():
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        response.headers["Pragma"] = "no-cache"
+        if request.endpoint == "static":
+            # 允许浏览器使用 ETag 复用未变化的本地资源。
+            response.headers["Cache-Control"] = "public, no-cache"
+        else:
+            response.headers["Cache-Control"] = "no-store, max-age=0"
+            response.headers["Pragma"] = "no-cache"
         # 不暴露服务器版本
         response.headers.pop("Server", None)
         return response
@@ -86,7 +89,7 @@ def create_app():
     # 模板全局注入 has_permission，用于服务端条件渲染导航菜单
     @app.context_processor
     def inject_permissions():
-        return {"has_perm": lambda m, a="read": has_permission(m, a)}
+        return {"has_perm": has_permission}
 
     # ---------------- 页面路由 ----------------
     @app.route("/")
@@ -147,12 +150,19 @@ def create_app():
 
     def render_page(template):
         """统一页面渲染：校验登录态 + 模块权限。"""
-        if "user_id" not in session:
+        user = current_user()
+        if not user:
             return redirect(url_for("login_page"))
         module = _MODULE_FOR_TEMPLATE.get(template)
-        if module and not has_permission(module, "read"):
-            return render_template("dashboard.html"), 403
-        return render_template(template)
+        denied = module and not has_permission(module)
+        if denied:
+            module, template = None, "dashboard.html"
+        today = date.today()
+        context = dict(user=user, module=module or "dashboard", today=today, denied=denied)
+        if not module:
+            from services.stock_service import dashboard_overview
+            context["overview"] = dashboard_overview(today, has_permission)
+        return render_template(template, **context), 403 if denied else 200
 
     @app.errorhandler(404)
     def not_found(e):

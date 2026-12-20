@@ -1,12 +1,12 @@
-{% extends "base.html" %}
-{% block title %}BOM管理{% endblock %}
-{% block content %}
+{% extends "list.html" %}
+{% block title %}BOM 管理{% endblock %}
+{% block before_list %}
 <!-- 物料反查区域 -->
 <div class="card mb-3">
     <div class="card-body py-2 d-flex align-items-center gap-2 flex-wrap">
         <strong class="me-2">物料反查</strong>
         <input type="text" class="form-control form-control-sm" id="reverseSearchInput"
-               placeholder="输入物料编码、名称、规格型号或子BOM编号" style="width: 320px;">
+               placeholder="输入物料编码、名称、规格型号或子BOM编号" style="width: min(350px, 100%);">
         <button class="btn btn-sm btn-outline-primary" id="btnReverseSearch">查询</button>
     </div>
     <div class="card-body p-0 d-none" id="reverseResultWrap">
@@ -20,34 +20,11 @@
         </div>
     </div>
 </div>
-
-<div class="card">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <strong>BOM 管理</strong>
-        <div class="d-flex gap-2">
-            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="BOM编号 / 名称 / 明细物料编码、名称或规格" style="width: 340px;">
-            <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
-            <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>新增BOM</button>
-        </div>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover table-striped mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>BOM编号</th><th>名称</th><th>版本</th><th>状态</th><th>创建人</th><th>创建时间</th><th>操作</th>
-                    </tr>
-                </thead>
-                <tbody id="tableBody"></tbody>
-            </table>
-        </div>
-    </div>
-    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
-        <span class="text-muted small" id="totalInfo"></span>
-        <nav><ul class="pagination pagination-sm mb-0" id="pagination"></ul></nav>
-    </div>
-</div>
-
+{% endblock %}
+{% block columns %}
+    <th>BOM编号</th><th>名称</th><th>版本</th><th>状态</th><th>创建人</th><th>创建时间</th><th>操作</th>
+{% endblock %}
+{% block dialogs %}
 <!-- 新增/编辑 BOM Modal -->
 <div class="modal fade" id="bomModal" tabindex="-1">
     <div class="modal-dialog modal-xl">
@@ -152,7 +129,7 @@
                             <table class="table table-bordered table-sm mb-0" id="bomTreeTable">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>编码</th><th>名称</th><th>位置号</th><th>数量</th><th>单位</th><th>安装方式</th><th>备注</th>
+                                        <th>编码</th><th>名称</th><th>规格型号</th><th>位置号</th><th>数量</th><th>单位</th><th>安装方式</th><th>备注</th>
                                     </tr>
                                 </thead>
                                 <tbody id="bomTreeBody"></tbody>
@@ -174,7 +151,4 @@
         </div>
     </div>
 </div>
-{% endblock %}
-{% block scripts %}
-<script src="{{ url_for('static', filename='js/bom.js') }}"></script>
 {% endblock %}

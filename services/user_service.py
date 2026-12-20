@@ -8,11 +8,12 @@ BUILTIN_ADMIN_ID = "admin"
 
 
 def list_users(keyword="", page=1, per_page=15):
-    """分页查询用户列表，支持编号/姓名模糊搜索。"""
+    """分页查询用户列表，支持编号/姓名/部门/岗位模糊搜索。"""
     query = User.query
     if keyword:
         like = f"%{keyword}%"
-        query = query.filter(or_(User.user_id.like(like), User.user_name.like(like)))
+        query = query.filter(or_(User.user_id.like(like), User.user_name.like(like),
+                                 User.department.like(like), User.position.like(like)))
     query = query.order_by(User.created_at.desc())
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
     return pagination, [u.to_dict() for u in pagination.items]

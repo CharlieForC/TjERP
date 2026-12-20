@@ -11,8 +11,8 @@
 | 后端框架 | Python 3 + Flask 3.0 |
 | ORM | Flask-SQLAlchemy + SQLite |
 | 前端 | HTML5 + Vanilla JS + Bootstrap 5 |
-| 密码加密 | Werkzeug PBKDF2 (SHA-256) |
-| 会话管理 | Flask Server-Side Session |
+| 密码存储 | Werkzeug 加盐哈希 |
+| 会话管理 | Flask 签名会话 Cookie |
 | CSRF | Token-Based (X-CSRF-Token) |
 
 ---
@@ -24,43 +24,33 @@
 - Python 3.10+
 - pip
 
-### 2. 启动项目
+### 2. 已有数据库
 
-**Windows：** 双击 `start.bat`
+保留原有的 `instance/tianji.db` 或 `TIANJI_DATABASE_URI`。从 `02c0617` 升级无需迁移、重建或初始化。依赖已安装时，直接在项目目录执行 `python app.py`，然后访问 **http://localhost:5000**。
 
-**Linux / WSL：** `chmod +x start.sh && ./start.sh`
+> 当前版本的 `start.bat` 和 `start.sh` 每次都会执行 `init_db.py`，同步管理员密码，并在终端输出密码。日常启动请直接使用 `python app.py`，可保留已有管理员密码。建议在部署环境中配置稳定的 `TIANJI_SECRET_KEY`，避免重启后登录会话失效。
 
-启动脚本会**自动完成以下工作**：
-1. **自动生成** `TIANJI_SECRET_KEY`（32 字节随机密钥，无需手动设置）
-2. **交互式提示**输入管理员密码（首次初始化用）
-3. 安装 Python 依赖
-4. 初始化数据库
-5. 启动服务
+### 3. 首次安装
 
-> 如需手动指定环境变量，启动脚本会优先使用已设置的值，跳过自动生成。
+Windows 首次使用可运行 `start.bat`，Linux 或 WSL 可运行 `bash start.sh`。按提示设置管理员密码，使用账号 `admin` 登录。也可以设置好环境变量后手动执行以下命令。
 
-### 3. 启动
-
-**Windows：** 双击 `start.bat`
-
-**Linux / WSL：** `chmod +x start.sh && ./start.sh`
-
-**手动启动：**
 ```bash
 pip install -r requirements.txt
 python init_db.py
 python app.py
 ```
 
-浏览器访问 **http://localhost:5000**
+### 4. 日常操作
 
-### 4. 首次登录
+- 在顶部输入编码、名称或规格，回车查库存。`Ctrl + K` 聚焦全局查询，`/` 聚焦当前列表查询。
+- 仪表盘按服务器本地日期统计最近 7 天的单据笔数。点击柱形查看当日单据，点击“需关注”查看预警和缺货物料。
+- 通过库存列表或首页预警行直接开单，系统自动带入物料。选料时用方向键和回车确认，输入数量后可预览变动余量。`Ctrl + Enter` 保存单据。“保存并继续”可连续录入，单据逐笔提交。
+- 列表保留已查询的筛选条件、排序和页码。每页可选 15、30、50 或 100 条。出入库默认显示全部日期，可按“今天”筛选。库存导出沿用当前已应用的筛选条件。
+- 点击左上角菜单图标收起导航。右上角的账户菜单提供改密和退出登录。
 
-使用步骤 2 中设置的 `TIANJI_ADMIN_PASSWORD` 和账号 `admin` 登录。
+### 5. 回归测试
 
-> 系统不再内置默认密码，管理员密码完全由启动时的环境变量决定。
-
----
+运行 `python -m unittest discover -s tests -v`。测试使用隔离的 SQLite 内存数据库，涵盖规格必填、库存分页与导出、流水、BOM、权限以及查询次数。
 
 ## 功能模块
 
@@ -105,7 +95,7 @@ BOM 明细可搜索并选中物料添加，Excel 粘贴仍使用物料编码。B
 ERP/
 ├── app.py                  # Flask 应用入口 + 安全中间件
 ├── config.py               # 配置（密钥、限流、锁定参数）
-├── models.py               # SQLAlchemy 数据模型（8 张表）
+├── models.py               # SQLAlchemy 数据模型（9 张表）
 ├── init_db.py              # 建表 + 初始化管理员
 ├── requirements.txt        # Python 依赖清单
 ├── start.bat / start.sh    # 启动脚本（含环境变量校验）
@@ -178,7 +168,7 @@ ERP/
 
 ### 物料 / 入出库 / 库存 / BOM
 
-各模块遵循 RESTful 风格，详见 `routes/` 目录下各文件。所有写操作（POST/PUT/DELETE）需附带 `X-CSRF-Token` 请求头。
+各模块遵循 RESTful 风格，详见 `routes/` 目录下各文件。除登录和登出外，写操作（POST/PUT/DELETE）需附带 `X-CSRF-Token` 请求头。
 
 ---
 
@@ -186,11 +176,11 @@ ERP/
 
 | 机制 | 说明 |
 |------|------|
-| **密钥保护** | `SECRET_KEY` 不设硬编码 fallback，缺失时拒绝启动 |
-| **密码加密** | Werkzeug PBKDF2 (SHA-256) 加盐哈希 |
+| **密钥保护** | `SECRET_KEY` 不设硬编码 fallback，缺失或长度不足时生成临时密钥 |
+| **密码加密** | Werkzeug 加盐哈希 |
 | **登录限流** | 每 IP 每分钟最多 6 次登录请求（429） |
 | **账户锁定** | 连续 5 次失败 → 锁定 15 分钟（423） |
-| **CSRF 防护** | 所有写操作验证 `X-CSRF-Token`，Token 绑定 Session |
+| **CSRF 防护** | 除登录和登出外，写操作验证 `X-CSRF-Token`，Token 绑定 Session |
 | **权限实时校验** | 从数据库读取权限，不信任客户端 Session |
 | **自提权防护** | 禁止用户修改自己的角色或权限 |
 | **Debug 关闭** | 仅 `TIANJI_DEBUG=true` 时开启，默认关闭 |
@@ -207,7 +197,8 @@ ERP/
 | `users` | 用户（编号、姓名、部门、岗位、密码哈希、角色、权限 JSON、启用状态） |
 | `materials` | 物料（编码、名称、规格、类型、品牌、存放位置、单位） |
 | `inbound_records` | 入库记录（单号、物料、数量、单价、金额、来源、操作人） |
-| `outbound_records` | 出库记录（单号、物料、领用人/部门、数量、用途） |
+| `outbound_records` | 出库记录（单号、物料、操作人、数量、用途） |
+| `inventory` | 库存余额、库位、安全库存和最近出入库时间 |
 | `bom_header` | BOM 主表（编号、名称、版本、状态） |
 | `bom_detail` | BOM 明细（物料编码、位置号、数量、安装方式、是否子 BOM） |
 | `bom_change_log` | BOM 变更日志 |
@@ -220,7 +211,7 @@ ERP/
 | 环境变量 | 说明 | 默认行为 |
 |----------|------|----------|
 | `TIANJI_SECRET_KEY` | Session 签名密钥（≥32 字符） | 启动脚本自动生成 |
-| `TIANJI_ADMIN_PASSWORD` | 首次初始化管理员密码（≥8 字符） | 启动脚本交互输入 |
+| `TIANJI_ADMIN_PASSWORD` | 初始化或重置管理员密码（≥8 字符） | 启动脚本交互输入 |
 | `TIANJI_DEBUG` | 开启 Debug 模式（`true`） | 关闭 |
 | `TIANJI_DATABASE_URI` | 数据库连接串 | `instance/tianji.db` |
 
@@ -228,11 +219,12 @@ ERP/
 
 ## 常见问题
 
-**Q：启动报错 "TIANJI_SECRET_KEY 环境变量未设置"？**
-A：直接运行 `start.bat`（Windows）或 `./start.sh`（Linux），脚本会自动生成密钥，无需手动设置。只有手动执行 `python app.py` 时才需要预先 export 环境变量。
+**如何在重启后保留登录会话？**
+
+设置固定的 `TIANJI_SECRET_KEY`，长度至少 32 个字符。未设置时，程序会生成临时密钥。
 
 **Q：忘记管理员密码？**
-A：删除 `instance/tianji.db`，重新设置 `TIANJI_ADMIN_PASSWORD`，运行 `python init_db.py`。
+保留原数据库，设置 `TIANJI_ADMIN_PASSWORD` 后执行 `python init_db.py`。
 
 **Q：如何切换端口？**
 A：修改 `app.py` 末尾 `app.run(port=5000)` 中的端口号。

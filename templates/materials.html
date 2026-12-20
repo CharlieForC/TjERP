@@ -1,37 +1,13 @@
-{% extends "base.html" %}
+{% extends "list.html" %}
 {% block title %}物料管理{% endblock %}
-{% block content %}
-<div class="card">
-    <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <strong>物料管理</strong>
-        <div class="d-flex gap-2">
-            <input type="text" class="form-control form-control-sm" id="searchInput" placeholder="编码 / 名称 / 规格 / 类型" style="width: 220px;">
-            <button class="btn btn-sm btn-outline-primary" id="btnSearch">搜索</button>
-            <button class="btn btn-sm btn-primary" id="btnAdd" data-write-only>新增物料</button>
-        </div>
-    </div>
-    <div class="card-body p-0">
-        <div class="table-responsive">
-            <table class="table table-hover table-striped mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th class="sortable" data-sort="material_code">物料编码</th>
-                        <th class="sortable" data-sort="material_name">名称</th>
-                        <th>规格型号</th>
-                        <th class="sortable" data-sort="material_type">类型</th>
-                        <th>品牌</th><th>存放位置</th><th>单位</th><th>操作</th>
-                    </tr>
-                </thead>
-                <tbody id="tableBody"></tbody>
-            </table>
-        </div>
-    </div>
-    <div class="card-footer bg-white d-flex justify-content-between align-items-center">
-        <span class="text-muted small" id="totalInfo"></span>
-        <nav><ul class="pagination pagination-sm mb-0" id="pagination"></ul></nav>
-    </div>
-</div>
-
+{% block columns %}
+    <th class="sortable" data-sort="material_code">物料编码</th>
+    <th class="sortable" data-sort="material_name">名称</th>
+    <th class="sortable" data-sort="spec_model">规格型号</th>
+    <th class="sortable" data-sort="material_type">类型</th>
+    <th>品牌</th><th>存放位置</th><th>单位</th><th data-write-only>操作</th>
+{% endblock %}
+{% block dialogs %}
 <!-- 新增/编辑物料 Modal -->
 <div class="modal fade" id="materialModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
@@ -87,7 +63,4 @@
         </div>
     </div>
 </div>
-{% endblock %}
-{% block scripts %}
-<script src="{{ url_for("static", filename="js/materials.js") }}"></script>
 {% endblock %}

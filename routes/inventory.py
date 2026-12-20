@@ -2,7 +2,7 @@
 import csv
 import io
 
-from flask import Blueprint, request, Response
+from flask import Blueprint, request, Response, stream_with_context
 
 from config import Config
 from services import stock_service
@@ -18,8 +18,8 @@ def list_inventory():
     """库存总览（分页/搜索/状态筛选）。"""
     keyword = request.args.get("q", "").strip()
     status = request.args.get("status", "")
-    page = request.args.get("page", 1, type=int)
-    per_page = request.args.get("per_page", Config.DEFAULT_PAGE_SIZE, type=int)
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = max(1, min(200, request.args.get("per_page", Config.DEFAULT_PAGE_SIZE, type=int)))
     items, total = stock_service.list_inventory(keyword, status, page, per_page)
     pages = max(1, (total + per_page - 1) // per_page)
     return api_response(True, "", {
@@ -53,25 +53,35 @@ def export_inventory():
     """导出当前筛选库存为 CSV（Excel 可直接打开）。"""
     keyword = request.args.get("q", "").strip()
     status = request.args.get("status", "")
-    items, _ = stock_service.list_inventory(keyword, status, page=1, per_page=100000)
-
-    output = io.StringIO()
-    output.write("﻿")  # BOM，Excel 识别 UTF-8
-    writer = csv.writer(output)
-    writer.writerow(["物料编码", "物料名称", "规格型号", "库存数量", "单位",
-                     "存放位置", "安全库存", "库存状态", "最后入库时间", "最后出库时间"])
-    status_map = {"normal": "正常", "warning": "预警", "out": "缺货"}
-    for item in items:
-        writer.writerow([
-            item["material_code"], item["material_name"], item["spec_model"],
-            item["quantity"], item["unit"], item["storage_location"],
-            item["safety_stock"], status_map.get(item["status"], item["status"]),
-            item["last_inbound_time"], item["last_outbound_time"],
-        ])
-    log_operation("inventory", "export", f"导出库存 {len(items)} 条")
+    query = stock_service.inventory_query(keyword, status)
+    total = query.order_by(None).count()
+    log_operation("inventory", "export", f"导出库存 {total} 条")
     db.session.commit()
+
+    @stream_with_context
+    def generate():
+        output = io.StringIO()
+        output.write("\ufeff")
+        writer = csv.writer(output)
+        writer.writerow(["物料编码", "物料名称", "规格型号", "库存数量", "单位",
+                         "存放位置", "安全库存", "库存状态", "最后入库时间", "最后出库时间"])
+        status_map = {"normal": "正常", "warning": "预警", "out": "缺货"}
+        for row in query.yield_per(250):
+            item = stock_service.inventory_item(row)
+            writer.writerow([
+                item["material_code"], item["material_name"], item["spec_model"],
+                item["quantity"], item["unit"], item["storage_location"],
+                item["safety_stock"], status_map[item["status"]],
+                item["last_inbound_time"], item["last_outbound_time"],
+            ])
+            if output.tell() >= 32768:
+                yield output.getvalue()
+                output.seek(0)
+                output.truncate()
+        yield output.getvalue()
+
     return Response(
-        output.getvalue(),
+        generate(),
         mimetype="text/csv; charset=utf-8",
         headers={"Content-Disposition": "attachment; filename=inventory.csv"},
     )
@@ -81,7 +91,10 @@ def export_inventory():
 @require_permission("inventory", "read")
 def material_flow(material_code):
     """物料库存流水（入出库时间线）。"""
-    return api_response(True, "", stock_service.material_flow(material_code))
+    page = request.args.get("page", type=int)
+    if page is not None:
+        page = max(1, page)
+    return api_response(True, "", stock_service.material_flow(material_code, page))
 
 
 @inventory_bp.put("/<material_code>/safety-stock")

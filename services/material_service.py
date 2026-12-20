@@ -1,4 +1,6 @@
 """物料服务：物料增删改查与搜索。"""
+from math import isfinite
+
 from sqlalchemy import or_
 
 from models import db, Material, Inventory, InboundRecord, OutboundRecord, BOMDetail
@@ -16,15 +18,15 @@ def list_materials(keyword="", page=1, per_page=15, sort="material_code", order=
     query = Material.query
     if keyword:
         query = query.filter(material_matches(keyword, Material.material_type))
-    sort_col = getattr(Material, sort, Material.material_code)
-    query = query.order_by(sort_col.desc() if order == "desc" else sort_col.asc())
+    sort_col = getattr(Material, sort) if sort in Material.__table__.columns else Material.material_code
+    query = query.order_by(sort_col.desc() if order == "desc" else sort_col.asc(), Material.material_code)
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
     return pagination, [m.to_dict() for m in pagination.items]
 
 
 def search_materials(keyword="", limit=20):
     """物料下拉搜索（编码/名称/规格模糊匹配），附带库存数量。"""
-    query = Material.query
+    query = db.session.query(Material, Inventory.quantity).outerjoin(Inventory)
     if keyword:
         query = query.filter(material_matches(keyword)).order_by(
             (Material.material_code == keyword).desc(),
@@ -32,12 +34,31 @@ def search_materials(keyword="", limit=20):
         )
     materials = query.order_by(Material.material_code.asc()).limit(limit).all()
     results = []
-    for m in materials:
-        inv = Inventory.query.get(m.material_code)
+    for m, quantity in materials:
         item = m.to_dict()
-        item["stock_quantity"] = float(inv.quantity) if inv else 0.0
+        item["stock_quantity"] = float(quantity or 0)
         results.append(item)
     return results
+
+
+def _apply_safety_stock(material, value):
+    """表单未提交阈值时保留原值，不因缺少库存权限误清零。"""
+    if value is None:
+        return True
+    try:
+        safety = float(value)
+    except (TypeError, ValueError):
+        return False
+    if not isfinite(safety) or safety < 0:
+        return False
+    inv = db.session.get(Inventory, material.material_code)
+    if inv is None:
+        inv = Inventory(material_code=material.material_code, quantity=0)
+        db.session.add(inv)
+    if not inv.storage_location:
+        inv.storage_location = material.storage_location
+    inv.safety_stock = safety
+    return True
 
 
 def create_material(data):
@@ -64,21 +85,9 @@ def create_material(data):
     )
     db.session.add(material)
 
-    # ?????????/?? Inventory ??
-    safety_stock = data.get("safety_stock")
-    if safety_stock is not None:
-        try:
-            safety_val = float(safety_stock)
-            if safety_val >= 0:
-                inv = Inventory.query.get(code)
-                if not inv:
-                    inv = Inventory(material_code=code, quantity=0)
-                    db.session.add(inv)
-                inv.safety_stock = safety_val
-                if not inv.storage_location:
-                    inv.storage_location = material.storage_location
-        except (TypeError, ValueError):
-            pass  # ?????
+    if not _apply_safety_stock(material, data.get("safety_stock")):
+        db.session.rollback()
+        return None, "安全库存必须是非负数"
 
     db.session.commit()
     return material, None
@@ -102,20 +111,9 @@ def update_material(code, data):
     material.unit = sanitize(data.get("unit"), 20)
     material.remark = sanitize(data.get("remark"), 500)
 
-    # ????????
-    safety_stock = data.get("safety_stock")
-    if safety_stock is not None:
-        try:
-            safety_val = float(safety_stock)
-            if safety_val >= 0:
-                inv = Inventory.query.get(code)
-                if not inv:
-                    inv = Inventory(material_code=code, quantity=0)
-                    db.session.add(inv)
-                    inv.storage_location = material.storage_location
-                inv.safety_stock = safety_val
-        except (TypeError, ValueError):
-            pass
+    if not _apply_safety_stock(material, data.get("safety_stock")):
+        db.session.rollback()
+        return None, "安全库存必须是非负数"
 
     db.session.commit()
     return material, None
